@@ -789,6 +789,8 @@ let theme = "light";
 let settingsOpen = false;
 let shareOpen = false;
 let teamOpen = false;
+let addDataOpen = false;
+const DATA_REPO = "kevinharter-mystyle/fsae-telemetry-site";
 
 // Per-department view of the Suggestions panel, from the team's
 // post-presentation feedback: everyone was scrolling past metrics that
@@ -868,6 +870,15 @@ function renderTools() {
         </select>
         <span class="tiny" style="color:var(--text-3)">Same real data either way -- just leads with what your subteam usually checks first</span>
       </div>` : "";
+    const addDataDropdown = addDataOpen ? `<div style="display:flex;flex-direction:column;gap:6px;flex-basis:100%;margin-top:4px;padding-top:8px;border-top:1px solid var(--border)">
+        <span class="tiny" style="color:var(--text-3)">Opens a GitHub issue with your info pre-filled. Drag your raw Race Studio file into it there -- Kevin runs it through the pipeline and approves it before anything goes live on the site.</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="addDataName" placeholder="Your name" style="flex:1;min-width:120px;height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
+          <input id="addDataSession" placeholder="Session / event (e.g. Jan 10 testing)" style="flex:1;min-width:180px;height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
+        </div>
+        <input id="addDataNotes" placeholder="Anything Kevin should know (optional)" style="height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
+        <button onclick="submitDataRequest()" style="align-self:flex-start">Open submission on GitHub</button>
+      </div>` : "";
     bar.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <span class="tiny" style="color:var(--text)">TOOLS</span>
       <button onclick="undo()" aria-label="Undo" title="Undo" ${undoDisabled?"disabled":""} style="width:32px;padding:0">&#8630;</button>
@@ -875,6 +886,7 @@ function renderTools() {
       <button onclick="playAll()" title="Play every feature in the main view from the start of its lap, all in sync">Play all</button>
       <button onclick="syncLaps()" title="Sync every displayed feature to the most recently selected one's position in its lap">Sync laps</button>
       <button onclick="toggleTeam()" aria-pressed="${teamOpen}" title="Change which metrics the Suggestions panel leads with">Team: ${SUBTEAMS[activeTeam].label}</button>
+      <button onclick="toggleAddData()" aria-pressed="${addDataOpen}" title="Submit raw data from a Race Studio export for Kevin to add">Add data</button>
       <button onclick="toggleShare()" aria-pressed="${shareOpen}">Share link</button>
       <button onclick="toggleSettings()" aria-pressed="${settingsOpen}">Settings</button>
       <button onclick="resetAll()">Reset all</button>
@@ -882,11 +894,32 @@ function renderTools() {
       ${settingsPanel}
       ${shareDropdown}
       ${teamDropdown}
+      ${addDataDropdown}
     </div>`;
   }
 }
 
 function toggleShare() { shareOpen = !shareOpen; renderTools(); }
+
+function toggleAddData() { addDataOpen = !addDataOpen; renderTools(); }
+
+function submitDataRequest() {
+  const name = (document.getElementById("addDataName").value || "").trim() || "unknown";
+  const session = (document.getElementById("addDataSession").value || "").trim() || "unspecified session";
+  const notes = (document.getElementById("addDataNotes").value || "").trim();
+  const title = `Data submission: ${name} - ${session}`;
+  const body = `Submitted by: ${name}
+Session/event: ${session}
+Notes: ${notes || "(none)"}
+
+To finish this submission: drag your raw Race Studio export file (.xrk) into this issue, right below this line, then submit the issue.
+
+Kevin: run it through the pipeline, check it looks right, then close this issue once it's live on the site. Nothing from here goes live until you do that.`;
+  const url = `https://github.com/${DATA_REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+  window.open(url, "_blank");
+  addDataOpen = false;
+  renderTools();
+}
 function copyShareLink() {
   const input = document.getElementById("shareLinkInput");
   if (input) {
@@ -1228,14 +1261,32 @@ function featureSeriesFor(rec, featureId) {
 // doing right there, using the same scale (rangeFor, or the IR day-wide
 // scale) the rest of this view already uses for that feature, so the
 // map's colors mean the same thing as the gauge/bar next to it.
+// Small boundary dots + "1".."4" labels marking the same quarter-lap
+// splits as the telemetry chart's 25/50/75% gridlines, drawn right on
+// the real GPS path so "sector" means the same stretch of track in both
+// places. Only drawn on the full, unzoomed map -- once a single sector
+// is picked the whole visible map IS that one sector, so the markers
+// would just repeat the obvious.
+function sectorMarkersSvg(path) {
+  const n = path.length;
+  const boundaries = [0.25, 0.5, 0.75].map(f => path[Math.round(f * (n - 1))]);
+  const dots = boundaries.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="1.6" fill="#fff" stroke="#333" stroke-width="0.6"/>`).join("");
+  const labels = [0, 1, 2, 3].map(k => {
+    const p = path[Math.round((k + 0.5) / 4 * (n - 1))];
+    return `<text x="${p[0]}" y="${p[1] - 3}" font-size="5" fill="#fff" stroke="#000" stroke-width="0.4" paint-order="stroke" text-anchor="middle">S${k + 1}</text>`;
+  }).join("");
+  return dots + labels;
+}
+
 function lapMapHtml(rec, key, closedLoop, featureId, track) {
+  const sector = rec ? (cardSector[key] || "all") : "all";
   const dot = rec ? rec.gps_path[0] : [50, 8];
   if (!rec) {
     const path = `M50 8 C72 8 86 25 80 45 C76 60 60 58 62 72 C70 88 50 96 32 88 C16 80 12 55 22 38 C14 28 16 14 32 10 C38 8 44 6 50 8 Z`;
     return `<div>
         <svg width="100%" viewBox="0 0 100 100" style="aspect-ratio:1/1;display:block">
           <path d="${path}" fill="none" style="stroke:var(--accent)" stroke-width="3" stroke-linejoin="round"/>
-          <circle id="dot-${key}" cx="${dot[0]}" cy="${dot[1]}" r="5" fill="#fff" style="mix-blend-mode:difference"/>
+          <circle id="dot-${key}" cx="${dot[0]}" cy="${dot[1]}" r="3.2" fill="#1b1d1a" stroke="#fff" stroke-width="1.2"/>
         </svg>
       </div>
       <p class="tiny" style="text-align:center;color:#777;margin-top:-4px">lap map (schematic, no GPS data)</p>`;
@@ -1243,6 +1294,17 @@ function lapMapHtml(rec, key, closedLoop, featureId, track) {
 
   const isIR = featureId === "rr_ir" || featureId === "rl_ir";
   const series = featureId ? featureSeriesFor(rec, featureId) : null;
+  const fullN = rec.gps_path.length;
+  // Zoomed to one sector: only that stretch of real indices (closedLoop's
+  // wraparound segment never applies to a partial sector), and the
+  // colorAt/t math below still uses each point's real i/(fullN-1) -- the
+  // true full-lap time fraction -- so the colors here match the same
+  // instant's color everywhere else, not a sector-local fraction.
+  const [sLo, sHi] = sector === "all" ? [0, fullN - 1] : (() => {
+    const [lo, hi] = sectorBounds(sector);
+    return [Math.round(lo * (fullN - 1)), Math.round(hi * (fullN - 1))];
+  })();
+  const zoomed = sector !== "all";
   let segmentsSvg;
   if (series && series.length) {
     let lo, hi;
@@ -1262,31 +1324,47 @@ function lapMapHtml(rec, key, closedLoop, featureId, track) {
       // single thin map line.
       return color.startsWith("repeating") ? IR_UNDER_COLOR : color;
     };
-    const n = rec.gps_path.length;
     const segs = [];
-    for (let i = 0; i < n - 1; i++) {
+    for (let i = sLo; i < sHi; i++) {
       const p0 = rec.gps_path[i], p1 = rec.gps_path[i + 1];
-      const avgT = (i + 0.5) / (n - 1);
+      const avgT = (i + 0.5) / (fullN - 1);
       segs.push(`<line x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}" stroke="${colorAt(avgT)}" stroke-width="3" stroke-linecap="round"/>`);
     }
-    if (closedLoop) {
-      const p0 = rec.gps_path[n - 1], p1 = rec.gps_path[0];
+    if (closedLoop && !zoomed) {
+      const p0 = rec.gps_path[fullN - 1], p1 = rec.gps_path[0];
       segs.push(`<line x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}" stroke="${colorAt(1)}" stroke-width="3" stroke-linecap="round"/>`);
     }
     segmentsSvg = segs.join("");
   } else {
-    const path = `M${rec.gps_path.map(p => p.join(",")).join(" L")}${closedLoop ? " Z" : ""}`;
+    const slicePath = zoomed ? rec.gps_path.slice(sLo, sHi + 1) : rec.gps_path;
+    const path = `M${slicePath.map(p => p.join(",")).join(" L")}${closedLoop && !zoomed ? " Z" : ""}`;
     segmentsSvg = `<path d="${path}" fill="none" style="stroke:var(--accent)" stroke-width="3" stroke-linejoin="round"/>`;
   }
+  const markersSvg = zoomed ? "" : sectorMarkersSvg(rec.gps_path);
+  const zoomDot = rec.gps_path[sLo];
+  // Zoomed in on one sector: frame the viewBox tight to just that
+  // stretch's own real coordinates (padded a bit) instead of the fixed
+  // 0-100 full-lap box, so a quarter of the lap actually fills the map
+  // instead of shrinking to a sliver in one corner.
+  let viewBox = "0 0 100 100";
+  if (zoomed) {
+    const pts = rec.gps_path.slice(sLo, sHi + 1);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const padX = Math.max((maxX - minX) * 0.15, 4), padY = Math.max((maxY - minY) * 0.15, 4);
+    viewBox = `${(minX - padX).toFixed(1)} ${(minY - padY).toFixed(1)} ${(maxX - minX + padX * 2).toFixed(1)} ${(maxY - minY + padY * 2).toFixed(1)}`;
+  }
+  const interactionAttrs = zoomed ? "" : `onpointerdown="startMapDrag(event,'${key}')" style="cursor:crosshair" title="Click or drag the dot (or anywhere on the track) to scrub"`;
 
-  return `<div onpointerdown="startMapDrag(event,'${key}')" style="cursor:crosshair" title="Click or drag the dot (or anywhere on the track) to scrub">
-      <svg width="100%" viewBox="0 0 100 100" style="aspect-ratio:1/1;display:block">
+  return `<div ${interactionAttrs}>
+      <svg width="100%" viewBox="${viewBox}" style="aspect-ratio:1/1;display:block">
         ${segmentsSvg}
-        <circle id="dot-${key}" cx="${dot[0]}" cy="${dot[1]}" r="5" fill="#fff" style="mix-blend-mode:difference"/>
+        ${markersSvg}
+        <circle id="dot-${key}" cx="${zoomed ? zoomDot[0] : dot[0]}" cy="${zoomed ? zoomDot[1] : dot[1]}" r="${zoomed ? 1.6 : 3.2}" fill="#1b1d1a" stroke="#fff" stroke-width="${zoomed ? 0.6 : 1.2}"/>
       </svg>
     </div>
-    <p class="tiny" style="text-align:center;color:#777;margin-top:-4px">lap map, real GPS${series && series.length ? ", colored by this lap's real data" : ""}</p>
-    <p id="seekInfo-${key}" class="tiny" style="text-align:center;color:var(--accent);margin-top:2px">click track to scrub</p>`;
+    <p class="tiny" style="text-align:center;color:#777;margin-top:-4px">lap map, real GPS${series && series.length ? ", colored by this lap's real data" : ""}${zoomed ? ` -- zoomed to Sector ${sector}` : ""}</p>
+    <p id="seekInfo-${key}" class="tiny" style="text-align:center;color:var(--accent);margin-top:2px">${zoomed ? "switch to All sectors to scrub" : "click track to scrub"}</p>`;
 }
 
 // Real throttle/brake time series for the lap when there's a record,
@@ -1345,19 +1423,35 @@ function startTelemetryDrag(evt, key) {
 // labels as the lap's throttle/brake telemetry chart so it reads the same
 // way. lines is 1 entry normally, or 2 for the combined front/rear brake
 // card (two colors, a small legend instead of a single caption).
-function miniChartHtml(lines, sharedRange) {
-  const polylines = lines.map(l => (l.series && l.series.length)
+function miniChartHtml(lines, sharedRange, key, preSlicedSector) {
+  // A sector other than "all" slices every line down to just that quarter
+  // of the lap before plotting -- same real indices sectorSlice uses for
+  // the map, so this chart's x-axis lines up with the map's zoomed stretch.
+  // preSlicedSector is for a caller (driverCompareCardHtml) that already
+  // sliced each line itself, since its lines come from different real
+  // laps of different lengths -- it just needs the right label/caption
+  // here, not a second slice on top of its own.
+  const sector = key ? (cardSector[key] || "all") : (preSlicedSector || "all");
+  const slicedLines = (key && sector !== "all") ? lines.map(l => ({ ...l, series: sectorSlice(l.series, sector) })) : lines;
+  const polylines = slicedLines.map(l => (l.series && l.series.length)
     ? `<polyline points="${seriesPolyline(l.series, 0, CHART_PAD, CHART_W, CHART_H, sharedRange)}" fill="none" style="stroke:${l.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
     : "").join("");
   const caption = lines.length > 1
     ? `<div style="display:flex;justify-content:center;gap:14px;font-size:9px;margin-top:2px">${lines.map(l => `<span style="color:${l.color}">&#9644; ${l.label}</span>`).join("")}</div>`
     : `<p class="tiny" style="text-align:center;margin:2px 0 0">${lines[0].label}</p>`;
-  return `<div style="margin-top:6px">
+  // Click/drag-to-scrub only applies to a full-lap chart -- a sliced
+  // sector chart's x-axis no longer lines up with seekTelemetry's
+  // full-lap math, so dragging is disabled while a sector is selected
+  // rather than silently seeking to the wrong instant.
+  const dragAttrs = (key && sector === "all") ? `onpointerdown="startTelemetryDrag(event,'${key}')" style="cursor:crosshair"` : "";
+  const startLabel = sector === "all" ? "Lap start" : `Sector ${sector} start`;
+  const endLabel = sector === "all" ? "Lap end" : `Sector ${sector} end`;
+  return `<div style="margin-top:6px" ${dragAttrs} title="${(key && sector === "all") ? "Click or drag anywhere on this chart to scrub" : ""}">
     <svg width="100%" height="${CHART_VIEWBOX_H}" viewBox="-40 0 320 ${CHART_VIEWBOX_H}" preserveAspectRatio="none">
       ${telemetryGridHtml()}
       ${polylines}
     </svg>
-    <div style="display:flex;justify-content:space-between;font-size:9px;color:#888"><span>Lap start</span><span>Lap end</span></div>
+    <div style="display:flex;justify-content:space-between;font-size:9px;color:#888"><span>${startLabel}</span><span>${endLabel}</span></div>
     ${caption}
   </div>`;
 }
@@ -1550,7 +1644,7 @@ function suspComboCardHtml(items, rec, showTelemetry) {
   // Same -1.5..1.5in scale the shock-rail box above uses for every
   // corner, shared across all 4 lines here instead of each one
   // auto-scaling to its own min/max -- see seriesPolyline's comment.
-  const graph = miniChartHtml(lines, [-1.5, 1.5]);
+  const graph = miniChartHtml(lines, [-1.5, 1.5], groupKey);
   const first = items[0].state;
   const lapPart = needsLapSplit(first.track) ? `, lap ${first.lap}` : "";
   const cornerLabels = items.map(i => SUSP_CORNERS[i.state.feature]).join("/");
@@ -1564,6 +1658,7 @@ function suspComboCardHtml(items, rec, showTelemetry) {
         <label class="ctrl-label"><input type="checkbox" ${hiddenMap[groupKey] ? "checked" : ""} onchange="toggleHideMap('${groupKey}')">Hide map</label>
         ${showTelemetry ? `<label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[groupKey] ? "checked" : ""} onchange="toggleHideTelemetry('${groupKey}')">Hide telemetry</label>` : ""}
         <label class="ctrl-label"><input type="checkbox" ${hiddenGraph[groupKey] ? "checked" : ""} onchange="toggleHideGraph('${groupKey}')">Hide graph</label>
+        ${rec ? sectorSelectHtml(groupKey) : ""}
       </div>
       <div style="display:flex;gap:6px;align-items:flex-start">
         <div style="flex:1.3;min-width:0;max-width:260px">${figures}</div>
@@ -1594,7 +1689,7 @@ function brakeComboCardHtml(items, rec, showTelemetry) {
     { series: rec ? rec.series.brake_f : null, color: "var(--gold)", label: "Front brake psi" },
     { series: rec ? rec.series.brake_r : null, color: "var(--accent)", label: "Rear brake psi" }
   ];
-  const graph = miniChartHtml(lines);
+  const graph = miniChartHtml(lines, undefined, groupKey);
   const first = items[0].state;
   const lapPart = needsLapSplit(first.track) ? `, lap ${first.lap}` : "";
   return `<div class="card" style="padding:8px;margin-bottom:8px">
@@ -1607,6 +1702,7 @@ function brakeComboCardHtml(items, rec, showTelemetry) {
         <label class="ctrl-label"><input type="checkbox" ${hiddenMap[groupKey] ? "checked" : ""} onchange="toggleHideMap('${groupKey}')">Hide map</label>
         ${showTelemetry ? `<label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[groupKey] ? "checked" : ""} onchange="toggleHideTelemetry('${groupKey}')">Hide telemetry</label>` : ""}
         <label class="ctrl-label"><input type="checkbox" ${hiddenGraph[groupKey] ? "checked" : ""} onchange="toggleHideGraph('${groupKey}')">Hide graph</label>
+        ${rec ? sectorSelectHtml(groupKey) : ""}
       </div>
       <div style="display:flex;gap:8px;align-items:flex-start">
         <div style="flex:1;min-width:0;display:flex;gap:8px;justify-content:center">${bars}</div>
@@ -1617,6 +1713,44 @@ function brakeComboCardHtml(items, rec, showTelemetry) {
         ? `<div id="telemetrywrap-${groupKey}" style="display:${hiddenTelemetry[groupKey] ? "none" : ""}">${telemetryStripHtml(rec, groupKey)}</div>`
         : `<p class="tiny" style="color:var(--text-3);margin-top:6px">Telemetry shown above &mdash; same lap, same real throttle/brake data</p>`}
       ${!rec ? `<p class="tiny" style="color:var(--gold);margin-top:6px">No real data wired for this track yet &mdash; showing placeholder shapes</p>` : ""}
+    </div>`;
+}
+
+const DRIVER_COMPARE_COLORS = ["var(--accent)", "#c1572c", "var(--gold)", "#2f6b4f"];
+
+// Driver-vs-driver overlay: each selected lap's own real series for this
+// one feature, drawn as its own colored line on a single shared chart --
+// the website version of an F1 broadcast overlaying two drivers'
+// telemetry on one graph. Lines are compared by percent-through-the-lap
+// (how miniChartHtml already plots any series), not clock time, since
+// two real laps are almost never the exact same duration.
+function driverCompareCardHtml(items) {
+  const groupKey = items[0].cardKey;
+  const sector = cardSector[groupKey] || "all";
+  const feature = FEATURES.find(f => f.id === items[0].state.feature);
+  const range = rangeFor(feature.id, items[0].state.track);
+  const lines = items.map((item, idx) => {
+    const rec = lapRecordFor(item.state);
+    const series = rec ? sectorSlice(featureSeriesFor(rec, feature.id), sector) : null;
+    const lapPart = needsLapSplit(item.state.track) ? ` lap ${item.state.lap}` : "";
+    return {
+      series,
+      color: DRIVER_COMPARE_COLORS[idx % DRIVER_COMPARE_COLORS.length],
+      label: `${item.state.driver}${lapPart} (run ${item.state.run})`
+    };
+  });
+  const graph = miniChartHtml(lines, range, undefined, sector);
+  const lapTimes = items.map((item, idx) => {
+    const rec = lapRecordFor(item.state);
+    return `<span style="color:${DRIVER_COMPARE_COLORS[idx % DRIVER_COMPARE_COLORS.length]}">${item.state.driver}: ${rec ? rec.lap_time_s + "s" : "no data"}</span>`;
+  }).join(" &nbsp;&middot;&nbsp; ");
+  return `<div class="card" style="padding:8px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+        <p class="tiny" style="margin:0">Driver comparison &middot; ${feature.label}</p>
+        ${sectorSelectHtml(groupKey)}
+      </div>
+      <p class="tiny" style="margin:0 0 4px">${lapTimes}</p>
+      ${graph}
     </div>`;
 }
 
@@ -1856,6 +1990,43 @@ let hiddenMap = {};
 let hiddenTelemetry = {};
 let hiddenGraph = {};
 let graphExpanded = {}; // standalone card's graph: default half-width next to the map, expandable to the full main-view width
+
+// Per-card sector selection ("all", "1", "2", "3", "4"), quartering the
+// lap the same way the telemetry chart's own 25/50/75% gridlines already
+// mark it. Picking a sector compresses the map, the feature's own graph,
+// and the telemetry strip on that one card down to just that quarter --
+// Kevin's ask so a driver-vs-driver overlay can pinpoint which quarter of
+// the lap one driver is actually slower in, instead of eyeballing a
+// whole-lap chart. lapMapHtml/miniChartHtml/telemetryStripHtml all
+// already receive this card's own key, so they read cardSector[key]
+// straight off this map rather than needing a new parameter threaded
+// through every caller.
+let cardSector = {};
+function sectorBounds(sector) {
+  const bounds = { "1": [0, 0.25], "2": [0.25, 0.5], "3": [0.5, 0.75], "4": [0.75, 1] };
+  return bounds[sector] || [0, 1];
+}
+// Slices a full-lap array down to just one sector's stretch, by real
+// index (not re-sampling), so a sliced series/path lines up exactly with
+// the same indices used elsewhere for this lap (color-at-time, etc).
+function sectorSlice(arr, sector) {
+  if (!arr || !arr.length || !sector || sector === "all") return arr;
+  const [lo, hi] = sectorBounds(sector);
+  const n = arr.length;
+  const i0 = Math.round(lo * (n - 1)), i1 = Math.round(hi * (n - 1));
+  return arr.slice(i0, i1 + 1);
+}
+function setCardSector(key, value) {
+  cardSector[key] = value;
+  render(); // sector changes what's actually plotted, not just a show/hide toggle, so this needs a real rebuild
+}
+function sectorSelectHtml(key) {
+  const val = cardSector[key] || "all";
+  const opts = ["all", "1", "2", "3", "4"].map(s =>
+    `<option value="${s}" ${val === s ? "selected" : ""}>${s === "all" ? "All sectors" : "Sector " + s}</option>`
+  ).join("");
+  return `<select class="ctrl-label" style="height:22px;font-size:11px;border-radius:4px;border:1px solid var(--border);background:var(--panel);color:var(--text)" onchange="setCardSector('${key}', this.value)" title="Compress this card's map, graph and telemetry down to one quarter of the lap">${opts}</select>`;
+}
 function toggleHidePrimary(key) {
   hiddenPrimary[key] = !hiddenPrimary[key];
   const el = document.getElementById(`primarywrap-${key}`);
@@ -1921,7 +2092,7 @@ function featureCardHtml(state, key, showTelemetry) {
   const graphColor = feature.id === "brake_r" ? "var(--accent)" : "var(--gold)";
   const graphSeriesId = feature.view === "Wheel gauge + line" ? "steer" : feature.id;
   const graph = hasGraph
-    ? miniChartHtml([{ series: rec ? rec.series[graphSeriesId] : null, color: graphColor, label: `${feature.label}, this lap` }])
+    ? miniChartHtml([{ series: rec ? rec.series[graphSeriesId] : null, color: graphColor, label: `${feature.label}, this lap` }], undefined, key)
     : "";
   return `<div class="card" style="background:var(--bg-neutral);border:${isFocused ? "2px solid var(--accent)" : "none"};padding:${isFocused ? "7px" : "8px"};margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
@@ -1934,6 +2105,7 @@ function featureCardHtml(state, key, showTelemetry) {
         ${showTelemetry ? `<label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[key]?"checked":""} onchange="toggleHideTelemetry('${key}')">Hide telemetry</label>` : ""}
         ${hasGraph ? `<label class="ctrl-label"><input type="checkbox" ${hiddenGraph[key]?"checked":""} onchange="toggleHideGraph('${key}')">Hide graph</label>
         <button id="expandbtn-${key}" onclick="toggleExpandGraph('${key}')" class="ctrl-label" style="border:1px solid var(--border);background:none;color:var(--text);cursor:pointer;border-radius:4px;padding:1px 8px">${graphExpanded[key] ? "Collapse graph" : "Expand graph"}</button>` : ""}
+        ${rec ? sectorSelectHtml(key) : ""}
       </div>
       <div style="display:flex;gap:8px;align-items:flex-start">
         <div id="primarywrap-${key}" style="flex:1;min-width:0;display:${hiddenPrimary[key]?"none":""}">
@@ -2003,10 +2175,25 @@ function render() {
 
     const suspByLap = {};
     const brakeByLap = {};
+    // Driver-vs-driver overlay: the opposite grouping from susp/brake
+    // above -- those fold multiple FEATURES sharing one real lap into
+    // one card, this folds multiple real LAPS sharing one feature into
+    // one card (same channel, different driver/run/lap, same idea as an
+    // F1 broadcast overlaying two drivers' telemetry traces on one
+    // graph -- Kevin's own Piastri-vs-Norris example). Only features
+    // with a real overlayable time series qualify -- not the G-G target
+    // plot, suspension (already its own per-lap combo), or lap
+    // time/distance (single numbers, not a trace).
+    const OVERLAYABLE_VIEWS = ["Gauge + line", "Bar + line", "Wheel gauge + line", "IR quad box"];
+    const compareByFeature = {};
     allItems.forEach(item => {
       const lk = lapKeyOf(item.state);
       if (SUSP_CORNERS[item.state.feature]) (suspByLap[lk] = suspByLap[lk] || []).push(item);
       if (item.state.feature === "brake_f" || item.state.feature === "brake_r") (brakeByLap[lk] = brakeByLap[lk] || []).push(item);
+      const feature = FEATURES.find(f => f.id === item.state.feature);
+      if (feature && OVERLAYABLE_VIEWS.includes(feature.view)) {
+        (compareByFeature[item.state.feature] = compareByFeature[item.state.feature] || []).push(item);
+      }
     });
     const groupedCardKeys = new Set();
     Object.values(suspByLap).forEach(group => {
@@ -2019,10 +2206,21 @@ function render() {
       const ids = group.map(i => i.state.feature);
       if (ids.includes("brake_f") && ids.includes("brake_r") && group.length === 2) group.forEach(i => groupedCardKeys.add(i.cardKey));
     });
+    // A driver-compare group needs 2+ DISTINCT real laps on the same
+    // feature -- if every item sharing this feature is actually the same
+    // lap (comparisons.length===1 case can't happen since duplicates are
+    // blocked elsewhere, but stay safe anyway), there's nothing to
+    // overlay, so it falls through to a normal single card instead.
+    const compareCardKeys = new Set();
+    Object.values(compareByFeature).forEach(group => {
+      const distinctLaps = new Set(group.map(i => lapKeyOf(i.state)));
+      if (group.length >= 2 && distinctLaps.size >= 2) group.forEach(i => compareCardKeys.add(i.cardKey));
+    });
 
     const seenLapKeys = new Set();
     const seenSuspLapKeys = new Set();
     const seenBrakeLapKeys = new Set();
+    const seenCompareFeatures = new Set();
     const cards = allItems.map(item => {
       const lk = lapKeyOf(item.state);
       if (SUSP_CORNERS[item.state.feature] && groupedCardKeys.has(item.cardKey)) {
@@ -2042,6 +2240,12 @@ function render() {
         const show = !seenLapKeys.has(lk);
         seenLapKeys.add(lk);
         return brakeComboCardHtml(group, rec, show);
+      }
+      if (compareCardKeys.has(item.cardKey)) {
+        const fid = item.state.feature;
+        if (seenCompareFeatures.has(fid)) return "";
+        seenCompareFeatures.add(fid);
+        return driverCompareCardHtml(compareByFeature[fid]);
       }
       const show = !seenLapKeys.has(lk);
       seenLapKeys.add(lk);
