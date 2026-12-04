@@ -1,0 +1,1936 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<meta charset="UTF-8">
+<title>FSAE telemetry site mockup</title>
+<style>
+/* layout: top tools bar, 3-column body (collapsible left/right rails, center main view) */
+:root{
+  --bg:#f4f5f3; --panel:#ffffff; --border:#dcded9; --border-strong:#c3c6bf;
+  --text:#1b1d1a; --text-2:#5c5f58; --text-3:#8a8d85;
+  --accent:#1f4e8c; --accent-bg:#e7eefb; --accent-text:#13376a;
+  --gold:#a9792c; --gold-bg:#faf1df;
+  --chip-bg:#eef1ea;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171a; --panel:#1d2023; --border:#2c3034; --border-strong:#3c4147;
+    --text:#e9ebe6; --text-2:#aeb2aa; --text-3:#787d76;
+    --accent:#6fa3e8; --accent-bg:#1d2a3d; --accent-text:#bcd5f7;
+    --gold:#d9ad5e; --gold-bg:#2c2516;
+    --chip-bg:#262a2d; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15171a; --panel:#1d2023; --border:#2c3034; --border-strong:#3c4147;
+  --text:#e9ebe6; --text-2:#aeb2aa; --text-3:#787d76;
+  --accent:#6fa3e8; --accent-bg:#1d2a3d; --accent-text:#bcd5f7;
+  --gold:#d9ad5e; --gold-bg:#2c2516;
+  --chip-bg:#262a2d; color-scheme: dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:"Times New Roman",Times,serif;padding-block:1rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:"Times New Roman",Times,serif;font-weight:700;margin:0}
+select,button,input[type=checkbox]{font:inherit}
+select{width:100%;height:32px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px}
+select:disabled{opacity:.5}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:disabled:hover{background:var(--panel)}
+button{height:32px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 12px;cursor:pointer}
+button:hover{background:var(--chip-bg)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+label.row{display:flex;align-items:center;gap:6px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+.muted{color:var(--text-2);font-size:13px}
+.tiny{color:var(--text-3);font-size:11px}
+/* Kevin's note: hide/hold checkboxes need to read white-box/black-edge in
+   both themes, not whatever dark native control the OS draws, and their
+   labels need to be real black text, not the muted gray .tiny color. */
+input[type=checkbox]{width:14px;height:14px;margin:0;flex-shrink:0;accent-color:#000;background:#fff;border:1.4px solid #000;border-radius:3px}
+.ctrl-label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text);cursor:pointer}
+.field>label.tiny{color:var(--text)}
+.shell{display:grid;gap:12px;align-items:start}
+.rail-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.collapsed-rail{display:flex;align-items:flex-start;justify-content:center;padding-top:6px}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.field .row2{display:flex;gap:6px;align-items:center}
+.comp-row{background:var(--chip-bg);border-radius:6px;padding:7px 8px;font-size:11px;color:var(--text-2);margin-bottom:6px;cursor:pointer}
+.comp-row-head{display:flex;justify-content:space-between;align-items:center}
+.comp-row b{color:var(--text);font-weight:500}
+.comp-row.expanded{cursor:default;background:var(--accent-bg)}
+.comp-row .remove{cursor:pointer;flex-shrink:0;margin-left:6px}
+.comp-fields{margin-top:8px;display:flex;flex-direction:column;gap:8px}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:320px;color:var(--text-3)}
+.mainblock{background:var(--chip-bg);border-radius:8px}
+.result-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.showme{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:6px}
+.showme .qd-tile{background:var(--chip-bg);border-radius:6px;padding:7px 8px;display:flex;flex-direction:column;gap:3px;color:var(--text-2);cursor:pointer}
+.showme .qd-tile:hover{background:var(--accent-bg);color:var(--accent-text)}
+.showme .qd-head{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--text);font-size:11px}
+.showme .qd-tile:hover .qd-head{color:var(--accent-text)}
+.showme .qd-desc{font-size:9px;line-height:1.3;color:var(--text-2)}
+.termrow{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px}
+.sect-label{font-size:11px;color:var(--text);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
+/* Side-by-side front/rear brake combo card and the 2x2/stack/spread
+   suspension grid share this: equal-width cells that wrap sanely. */
+.combo-grid{display:grid;gap:3px}
+.susp-cell{display:flex;flex-direction:column;align-items:center;gap:4px}
+.susp-cell .tiny{text-align:center}
+</style>
+
+<div id="loginScreen"></div>
+<div class="shell" id="shell" style="display:none">
+  <div class="card" id="toolsBar"></div>
+  <div class="card" id="leftRail"></div>
+  <div class="card" id="mainView" style="min-height:360px"></div>
+  <div class="card" id="rightRail"></div>
+</div>
+
+<script>
+// ---- mock data, drawn from the real Oct 12 / Pitt Shootout standardized files ----
+// Oct 12: "run" is which file (1..N per driver, Kevin's own renumbering).
+// "lap" is the actual lap number logged inside that run, since each run
+// file holds several real laps, unlike Pitt where one file is one lap.
+// Oct 12 numbers below are filled in for real once oct12_site_data.json
+// loads (see the fetch near the bottom of this script) -- built live from
+// the actual standardized CSVs by scripts/export_site_data.py, not typed
+// in by hand. Pitt isn't wired to that pipeline yet, so its driver/run
+// list is still just real file names with no computed stats behind them.
+let siteData = null;
+let pittSiteData = null; // real Pitt metrics/series/GPS/IR, loaded from pitt_site_data.json -- see scripts/export_pitt_site_data.py
+// logNumbers is each driver's real log/file numbers, in order -- kept
+// around for whenever Pitt gets its own export script and needs to find
+// the actual file behind a selection. Kevin's 2026-12-02 follow-up: the
+// Run dropdown itself should never show those raw numbers (confusing,
+// e.g. Seth's only run reading "21") -- it should count 1, 2, 3... per
+// driver's own runs instead, same scheme Oct 12 already uses. See
+// runOptionsFor below for where that renumbering happens.
+const PITT_DATA = {
+  "Alex Weis": { logNumbers: [2,4,6,7] },
+  "Andrew Royal": { logNumbers: [10,11] },
+  "Cameron Krause": { logNumbers: [14] },
+  "Carter Brazos": { logNumbers: [15,16,17] },
+  "Seth Massey": { logNumbers: [21] }
+};
+let DATA = { "Oct 12 testing": {}, "Pitt shootout": PITT_DATA };
+
+function rebuildOct12Data() {
+  const out = {};
+  if (siteData) {
+    for (const driver in siteData.drivers) {
+      const runs = siteData.drivers[driver].runs;
+      const runNums = Object.keys(runs).map(Number).sort((a, b) => a - b);
+      out[driver] = { runLapCounts: runNums.map(n => Object.keys(runs[String(n)].laps).length) };
+    }
+  }
+  DATA["Oct 12 testing"] = out;
+}
+
+// The lap record (real metrics, IR bands, GPS path, time series) for
+// whatever track/driver/run/lap is currently selected, or null when that
+// combination has no real data behind it yet (before either export has
+// loaded). Oct 12 nests laps under each run since one file holds several
+// real laps; Pitt is one continuous timed run per file (point to point,
+// no Lap/LapComplete columns), so pitt_site_data.json has no lap nesting
+// to match -- see scripts/export_pitt_site_data.py.
+function lapRecordFor(state) {
+  if (state.track === "Oct 12 testing") {
+    if (!siteData) return null;
+    const d = siteData.drivers[state.driver];
+    const r = d && d.runs[state.run];
+    return (r && r.laps[state.lap]) || null;
+  }
+  if (state.track === "Pitt shootout") {
+    if (!pittSiteData) return null;
+    const d = pittSiteData.drivers[state.driver];
+    return (d && d.runs[state.run]) || null;
+  }
+  return null;
+}
+
+// "new" is the in-progress selection; "cN" is locked comparison N. Needed
+// to go from a play button's key back to the state it belongs to.
+function stateForKey(key) { return key === "new" ? sel : comparisons[Number(key.slice(1))]; }
+
+// Same track/driver/run/lap means the same real recording underneath, no
+// matter what feature each card happens to be showing, so clicking the
+// map, the target, or the telemetry strip on any one of those cards
+// should move every one of them to the same instant together.
+function lapKeyOf(state) {
+  return `${state.track}|${state.driver}|${state.run}|${needsLapSplit(state.track) ? state.lap : ""}`;
+}
+function allCardKeys() {
+  const keys = comparisons.map((_, i) => "c" + i);
+  const newReady = sel.track && sel.driver && sel.run && (!needsLapSplit(sel.track) || sel.lap) && sel.feature;
+  if (newReady) keys.push("new");
+  return keys;
+}
+function siblingKeys(key) {
+  const lk = lapKeyOf(stateForKey(key));
+  return allCardKeys().filter(k => lapKeyOf(stateForKey(k)) === lk);
+}
+
+// Linear interpolation between the two nearest logged samples, instead of
+// snapping to the nearest one, so play/scrub motion looks continuous
+// rather than stepping between the 60 real samples per lap.
+function sampleInterp(arr, t) {
+  if (!arr || !arr.length) return 0;
+  const pos = t * (arr.length - 1);
+  const i0 = Math.floor(pos), i1 = Math.min(arr.length - 1, i0 + 1);
+  const frac = pos - i0;
+  return arr[i0] + (arr[i1] - arr[i0]) * frac;
+}
+function pointInterp(path, t) {
+  const pos = t * (path.length - 1);
+  const i0 = Math.floor(pos), i1 = Math.min(path.length - 1, i0 + 1);
+  const frac = pos - i0;
+  const p0 = path[i0], p1 = path[i1];
+  return [p0[0] + (p1[0] - p0[0]) * frac, p0[1] + (p1[1] - p0[1]) * frac];
+}
+
+// Per-card toggle for showing the G-G dot's full real path as a connected
+// line instead of the default faint scatter of logged points.
+let traceOn = {};
+function toggleTrace(key) {
+  traceOn[key] = !traceOn[key];
+  const state = stateForKey(key);
+  const rec = lapRecordFor(state);
+  const feature = FEATURES.find(f => f.id === state.feature);
+  // Swapping just this card's primary visual (not a full render()) means
+  // an animation already playing on this or any other card keeps running
+  // undisturbed -- the rAF loop looks elements up by id fresh every
+  // frame, so it picks the new DOM nodes up automatically.
+  const container = document.getElementById(`primary-${key}`);
+  if (container) container.innerHTML = VIEW_RENDERERS[feature.view]({ feature, rec, key, track: state.track });
+}
+
+function updateSeekInfo(key, rec, t) {
+  const info = document.getElementById(`seekInfo-${key}`);
+  if (!info) return;
+  const dotChar = String.fromCharCode(183);
+  info.textContent = `t=${(t * rec.lap_time_s).toFixed(2)}s ${dotChar} ${sampleInterp(rec.series.speed, t).toFixed(1)} mph ${dotChar} throttle ${sampleInterp(rec.series.throttle, t).toFixed(0)}% ${dotChar} brake ${sampleInterp(rec.series.brake_f, t).toFixed(0)} psi`;
+}
+
+// Moves every card that shares this one's track/driver/run/lap to the
+// same instant t, each using its own feature so the gauge/bar/wheel/dot
+// that's actually on screen for that card updates, not just the card
+// that was clicked.
+function seekAllTo(key, rec, t) {
+  siblingKeys(key).forEach(k => {
+    stopAnimation(k);
+    const st = stateForKey(k);
+    const feature = FEATURES.find(f => f.id === st.feature);
+    applyAnimationFrame(k, rec, feature, t);
+    updateSeekInfo(k, rec, t);
+  });
+}
+
+// Clicking the lap map jumps straight to the nearest logged point on the
+// real GPS path and updates every animated element (gauge, bar, wheel,
+// G-G dot, telemetry cursor) on this card and every sibling card showing
+// the same real lap, to match that instant.
+function seekMap(evt, key) {
+  const state = stateForKey(key);
+  const rec = lapRecordFor(state);
+  if (!rec) return;
+  setFocusedKey(key);
+  const svg = evt.currentTarget.querySelector("svg");
+  const box = svg.getBoundingClientRect();
+  const x = (evt.clientX - box.left) / box.width * 100;
+  const y = (evt.clientY - box.top) / box.height * 100;
+  let best = 0, bestDist = Infinity;
+  rec.gps_path.forEach((p, i) => {
+    const d = (p[0] - x) ** 2 + (p[1] - y) ** 2;
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  const t = best / (rec.gps_path.length - 1);
+  seekAllTo(key, rec, t);
+}
+
+// Click AND drag the lap map's dot around the track, the same way the
+// telemetry strip's gray scrub bar can be dragged, instead of only
+// supporting a single click per seek.
+function startMapDrag(evt, key) {
+  const container = evt.currentTarget;
+  const fire = (e) => seekMap({ clientX: e.clientX, clientY: e.clientY, currentTarget: container }, key);
+  fire(evt);
+  const move = (e) => fire(e);
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+}
+
+// Clicking a point on the G-G target does the same seek, but the nearest
+// match is found in the lateral/longitudinal g series instead of the GPS
+// path -- same series length, so the resulting t lines up with the map,
+// telemetry cursor and every other animated element across every card
+// for this same real lap.
+function seekTarget(evt, key) {
+  const state = stateForKey(key);
+  const rec = lapRecordFor(state);
+  if (!rec) return;
+  setFocusedKey(key);
+  const svg = evt.currentTarget.querySelector("svg");
+  const box = svg.getBoundingClientRect();
+  const x = (evt.clientX - box.left) / box.width * 200;
+  const y = (evt.clientY - box.top) / box.height * 200;
+  const cx = 100, cy = 100, pxPerG = 30;
+  const lat = rec.series.latg, lon = rec.series.longg;
+  let best = 0, bestDist = Infinity;
+  lat.forEach((latv, i) => {
+    const px = cx + (lon[i] || 0) * pxPerG, py = cy - latv * pxPerG;
+    const d = (px - x) ** 2 + (py - y) ** 2;
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  const t = best / (lat.length - 1);
+  seekAllTo(key, rec, t);
+}
+
+// Clicking or dragging anywhere on the throttle/brake telemetry strip
+// seeks the same way: nearest point along the time axis (0..280 across
+// the chart width), same standardized seekAllTo so the map dot, the G-G
+// dot, and every sibling card land on the same instant too. container is
+// passed explicitly (rather than read off evt.currentTarget) because
+// during a drag the move/up events are handled on window, not the strip
+// itself.
+function seekTelemetry(evt, key, container) {
+  const state = stateForKey(key);
+  const rec = lapRecordFor(state);
+  if (!rec) return;
+  setFocusedKey(key);
+  const svg = container.querySelector("svg");
+  const box = svg.getBoundingClientRect();
+  const x = (evt.clientX - box.left) / box.width * 320 - 40;
+  const t = Math.min(1, Math.max(0, x / 280));
+  seekAllTo(key, rec, t);
+}
+
+// One running requestAnimationFrame loop per card key. Cards get rebuilt
+// (new innerHTML) on every render(), so any loop still running against
+// old, now-detached elements gets cancelled there rather than left to
+// spin forever updating nothing.
+// Remembers each card's last-seen t (0..1 through the lap) so pressing
+// play resumes from wherever that card was last scrubbed/played to,
+// instead of always restarting the lap from the beginning.
+let currentT = {};
+let activeAnimations = {};
+function stopAnimation(key) {
+  if (activeAnimations[key]) cancelAnimationFrame(activeAnimations[key]);
+  delete activeAnimations[key];
+  const btn = document.getElementById(`playbtn-${key}`);
+  if (btn) btn.innerHTML = "&#9654;";
+}
+function stopAllAnimations() { Object.keys(activeAnimations).forEach(stopAnimation); }
+
+function togglePlay(key) {
+  if (activeAnimations[key]) { stopAnimation(key); return; }
+  const state = stateForKey(key);
+  const rec = lapRecordFor(state);
+  if (!rec) return; // nothing real to play for this track/selection yet
+  setFocusedKey(key);
+  const keys = siblingKeys(key); // same real lap, so they all play in lockstep
+  const durationMs = Math.max(2000, rec.lap_time_s * 1000);
+  // Resume from this card's last position instead of always restarting
+  // at the beginning -- pretend the lap "started" far enough in the past
+  // that (now - start) already accounts for the portion already played.
+  const resumeT = currentT[key] || 0;
+  const start = performance.now() - resumeT * durationMs;
+  const btn = document.getElementById(`playbtn-${key}`);
+  if (btn) btn.innerHTML = "&#10074;&#10074;";
+  function frame(now) {
+    const t = Math.min(1, Math.max(0, (now - start) / durationMs));
+    keys.forEach(k => {
+      const feature = FEATURES.find(f => f.id === stateForKey(k).feature);
+      applyAnimationFrame(k, rec, feature, t);
+    });
+    if (t < 1) activeAnimations[key] = requestAnimationFrame(frame);
+    else stopAnimation(key);
+  }
+  activeAnimations[key] = requestAnimationFrame(frame);
+}
+
+// Moves the lap-map dot and telemetry cursor on every card (every feature
+// has real GPS and throttle/brake), plus the one primary-visual element
+// that's actually time-resolved for this feature's view (the gauge
+// needle, the bar, the wheel, or the G-G dot). IR bands and the lap
+// time/distance big number are whole-lap values, not a time series, so
+// those stay put while the rest of the card plays.
+function applyAnimationFrame(key, rec, feature, t) {
+  currentT[key] = t;
+  const dot = document.getElementById(`dot-${key}`);
+  if (dot) {
+    const p = pointInterp(rec.gps_path, t);
+    dot.setAttribute("cx", p[0].toFixed(2)); dot.setAttribute("cy", p[1].toFixed(2));
+  }
+  const cursor = document.getElementById(`cursor-${key}`);
+  if (cursor) { const x = (t * 280).toFixed(1); cursor.setAttribute("x1", x); cursor.setAttribute("x2", x); }
+
+  if (feature.view === "Gauge + line") {
+    const range = CHANNEL_RANGE[feature.id] || [0, 100];
+    const val = sampleInterp(rec.series[feature.id], t);
+    const tt = clampT(val, range[0], range[1]);
+    const angle = (180 - tt * 180) * Math.PI / 180;
+    const needle = document.getElementById(`needle-${key}`);
+    if (needle) {
+      needle.setAttribute("x2", (110 + 62 * Math.cos(angle)).toFixed(1));
+      needle.setAttribute("y2", (110 - 62 * Math.sin(angle)).toFixed(1));
+    }
+    const unit = { lambda: "", speed: "mph", rpm: "rpm", coolant: "F" }[feature.id] || "";
+    const txt = document.getElementById(`needleText-${key}`);
+    if (txt) txt.textContent = `${val.toFixed(1)} ${unit}`;
+  } else if (feature.view === "Bar + line") {
+    const range = CHANNEL_RANGE[feature.id] || [0, 100];
+    const val = sampleInterp(rec.series[feature.id], t);
+    const zeroY = 130 - clampT(0, range[0], range[1]) * 120;
+    const valY = 130 - clampT(val, range[0], range[1]) * 120;
+    const barTop = Math.min(zeroY, valY), barH = Math.abs(zeroY - valY) || 0.01;
+    const rect = document.getElementById(`bar-${key}`);
+    if (rect) {
+      rect.setAttribute("y", barTop.toFixed(1));
+      rect.setAttribute("height", barH.toFixed(1));
+      rect.style.fill = val < 0 ? "#c0392b" : (BAR_COLOR[feature.id] || "var(--gold)");
+    }
+    const txt = document.getElementById(`barText-${key}`);
+    if (txt) txt.textContent = `${val.toFixed(1)} ${feature.id === "throttle" ? "%" : "psi"}`;
+  } else if (feature.view === "Wheel gauge + line") {
+    const val = sampleInterp(rec.series.steer, t);
+    const rotate = clampT(val, -90, 90) * 180 - 90;
+    const grp = document.getElementById(`wheelgrp-${key}`);
+    if (grp) grp.setAttribute("transform", `rotate(${rotate.toFixed(1)} 80 66)`);
+    const txt = document.getElementById(`wheelText-${key}`);
+    if (txt) txt.textContent = `${val.toFixed(1)} deg`;
+  } else if (feature.view === "Target plot") {
+    const latv = sampleInterp(rec.series.latg, t), lonv = sampleInterp(rec.series.longg, t);
+    const ggDot = document.getElementById(`ggdot-${key}`);
+    if (ggDot) { ggDot.setAttribute("cx", (100 + lonv * 30).toFixed(2)); ggDot.setAttribute("cy", (100 - latv * 30).toFixed(2)); }
+  } else if (feature.view === "Shock + tire diagram") {
+    const val = sampleInterp(rec.series[feature.id], t);
+    const tt = clampT(val, -1.5, 1.5);
+    const cy = 112 - tt * 90;
+    const box = document.getElementById(`shockbox-${key}`);
+    if (box) box.setAttribute("y", (cy - SHOCK_BOX_HALF_H).toFixed(1));
+    const txt = document.getElementById(`shockText-${key}`);
+    if (txt) { txt.setAttribute("y", (cy + 5).toFixed(1)); txt.textContent = `${val.toFixed(2)} in`; }
+  } else if (feature.view === "IR quad box") {
+    // Was missing entirely -- every other view had a branch here, so the
+    // tire IR heat strip just sat frozen on its one still-frame lap
+    // average no matter what t was. ir_lr/ir_rr in series are real, each
+    // one a resampled per-sample reading for that band (see
+    // scripts/export_site_data.py), so each of the 16 bands gets its own
+    // real interpolated value at this instant, same as every other
+    // channel.
+    if (feature.available) {
+      const sideKey = feature.id === "rr_ir" ? "rr" : "lr";
+      const bandSeries = rec.series[`ir_${sideKey}`];
+      const scaleSource = stateForKey(key).track === "Pitt shootout" ? pittSiteData : siteData;
+      const scale = scaleSource && scaleSource.day_scale[sideKey.toUpperCase()];
+      const [lo, hi] = scale || [80, 220];
+      if (bandSeries) {
+        bandSeries.forEach((series, i) => {
+          // null means this band genuinely has no sensor logged for this
+          // car/day (Pitt's RR corner is missing T13/T14 on every file --
+          // see export_pitt_site_data.py) -- leave its placeholder tile
+          // alone rather than animating a value that was never real.
+          if (!series) return;
+          const val = sampleInterp(series, t);
+          const el = document.getElementById(`irband-${key}-${i}`);
+          if (el) { el.style.background = bandColorFor(val, lo, hi); el.title = `${val.toFixed(1)} F`; }
+        });
+      }
+    }
+  } else if (feature.view === "Big number") {
+    const isLap = feature.id === "laptime";
+    const total = isLap ? rec.lap_time_s : rec.distance_mi * 1609.34;
+    const el = document.getElementById(`bignum-${key}`);
+    // Kevin's 2026-12-02 follow-up: the real loggers sample twice every
+    // tenth of a second (20 Hz), so a readout that only shows tenths is
+    // throwing away real precision that's actually there -- hundredths
+    // instead, same as the seekInfo text below.
+    if (el) el.textContent = `${(t * total).toFixed(2)}/${total.toFixed(2)}`;
+  }
+}
+
+// range, when given, is a fixed [min,max] shared across several lines on
+// the same chart (e.g. all 4 suspension corners plotted against the same
+// -1.5..1.5in rail scale the shock diagram box uses) instead of each
+// line auto-scaling to its own min/max -- auto-scaling a genuinely
+// near-flat real sensor (FL/RR, see oct12_suspension_fl_rr_flat memory)
+// stretches its tiny noise to fill the whole chart height, which makes a
+// flat channel look like it's swinging wildly and contradicts the still
+// number next to it. A shared physical scale shows that corner as the
+// flat line it actually is.
+function seriesPolyline(series, x0, y0, w, h, range) {
+  if (!series || !series.length) return "";
+  const min = range ? range[0] : Math.min(...series);
+  const max = range ? range[1] : Math.max(...series);
+  const range_ = (max - min) || 1;
+  return series.map((v, i) => {
+    const x = x0 + (i / (series.length - 1)) * w;
+    const y = y0 + h - ((v - min) / range_) * h;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+}
+// Every channel/metric that could become a Feature, matched to the
+// visualization decided on 2026-12-02. Front IR stays unavailable since
+// neither Oct 12 nor Pitt logged it (only the Michigan car did, and
+// Michigan isn't a track option here). Everything else Oct 12 logged
+// (speed, RPM, throttle, brakes, steering, coolant, g-forces, all 4
+// suspension corners) is available for both current tracks.
+const FEATURES = [
+  { id: "rr_ir", label: "Rear right IR", available: true, view: "IR quad box" },
+  { id: "rl_ir", label: "Rear left IR", available: true, view: "IR quad box" },
+  { id: "fr_ir", label: "Front right IR", available: false, view: "IR quad box" },
+  { id: "fl_ir", label: "Front left IR", available: false, view: "IR quad box" },
+  { id: "lambda", label: "Exhaust lambda", available: true, view: "Gauge + line" },
+  { id: "speed", label: "Speed", available: true, view: "Gauge + line" },
+  { id: "rpm", label: "RPM", available: true, view: "Gauge + line" },
+  { id: "coolant", label: "Coolant temp", available: true, view: "Gauge + line" },
+  { id: "throttle", label: "Throttle", available: true, view: "Bar + line" },
+  { id: "brake_f", label: "Front brake pressure", available: true, view: "Bar + line" },
+  { id: "brake_r", label: "Rear brake pressure", available: true, view: "Bar + line" },
+  { id: "steer", label: "Steering angle", available: true, view: "Wheel gauge + line" },
+  { id: "gg", label: "G-G diagram (lateral + longitudinal)", available: true, view: "Target plot" },
+  { id: "susp_fl", label: "Front left suspension travel", available: true, view: "Shock + tire diagram" },
+  { id: "susp_fr", label: "Front right suspension travel", available: true, view: "Shock + tire diagram" },
+  { id: "susp_rl", label: "Rear left suspension travel", available: true, view: "Shock + tire diagram" },
+  { id: "susp_rr", label: "Rear right suspension travel", available: true, view: "Shock + tire diagram" },
+  { id: "laptime", label: "Lap time", available: true, view: "Big number" },
+  { id: "distance", label: "Distance traveled", available: true, view: "Big number" }
+];
+
+function needsLapSplit(track) { return track === "Oct 12 testing"; }
+
+function runOptionsFor(track, driver) {
+  if (!track || !driver || !DATA[track][driver]) return [];
+  const d = DATA[track][driver];
+  // Both Pitt's logNumbers and Oct 12's runLapCounts are just "how many
+  // runs does this driver have" -- the dropdown always counts 1, 2, 3...
+  // through that many, never the real log/file numbers underneath.
+  const count = d.logNumbers ? d.logNumbers.length : d.runLapCounts.length;
+  return Array.from({ length: count }, (_, i) => String(i + 1));
+}
+
+function lapOptionsFor(track, driver, run) {
+  if (!needsLapSplit(track) || !driver || !run) return [];
+  const n = DATA[track][driver].runLapCounts[Number(run) - 1];
+  return n > 0 ? Array.from({length:n}, (_,i)=>String(i+1)) : [];
+}
+
+function buildSelect(opts, current, placeholder) {
+  let html = `<option value="">${placeholder}</option>`;
+  for (const o of opts) {
+    const label = typeof o === "object" ? o.label : o;
+    const value = typeof o === "object" ? o.id : o;
+    const disabled = typeof o === "object" && !o.available;
+    html += `<option value="${value}" ${value===current?"selected":""} ${disabled?"disabled":""}>${label}${disabled?" (no data)":""}</option>`;
+  }
+  return html;
+}
+
+// the entry currently being edited: either "new" (the add-comparison
+// fields at the bottom) or the index of a locked comparison that was
+// clicked to re-open. Only one entry is ever expanded at a time, so the
+// list stays short even with many comparisons locked in.
+let sel = { track: "", driver: "", run: "", lap: "", feature: "" };
+let hold = { track: false, driver: false, run: false, lap: false, feature: false };
+let comparisons = [];
+let expanded = "new";
+let leftCollapsed = false, rightCollapsed = false;
+
+// Undo/redo covers the meaningful moves: adding a comparison, removing
+// one, and reset all. It does not snapshot every single dropdown change,
+// the way Arc groups an edit into one undo step instead of one per click.
+let history = [];
+let historyIndex = -1;
+
+function snapshotState() {
+  return JSON.parse(JSON.stringify({ comparisons, sel, hold, expanded }));
+}
+function restoreState(snap) {
+  comparisons = snap.comparisons;
+  sel = snap.sel;
+  hold = snap.hold;
+  expanded = snap.expanded;
+}
+function pushHistory() {
+  history = history.slice(0, historyIndex + 1);
+  history.push(snapshotState());
+  historyIndex = history.length - 1;
+}
+function undo() {
+  if (historyIndex <= 0) return;
+  historyIndex -= 1;
+  restoreState(JSON.parse(JSON.stringify(history[historyIndex])));
+  render();
+  renderTools();
+}
+function redo() {
+  if (historyIndex >= history.length - 1) return;
+  historyIndex += 1;
+  restoreState(JSON.parse(JSON.stringify(history[historyIndex])));
+  render();
+  renderTools();
+}
+
+// Compare lap, Export, and Notes were cut (2026-12-02): comparing is what
+// the selection box already does, export had no clear target format yet,
+// and notes had no defined purpose yet. Screenshot was dropped at
+// Kevin's request (2026-12-02 notes) since it didn't do anything real.
+// 5 accent palettes, plus a 6th joke "Pitt" entry that logs the user out
+// instead of actually applying a palette -- Pitt is our rival, so of
+// course only someone who goes there would want to see our dashboard in
+// their colors. WVU is the school's actual colors (navy and old
+// gold); the rest are generic options so the site isn't locked to one look.
+// Each palette also carries its own "bg", the color of the open space
+// behind the cards (not just the accent bits inside them) -- Kevin's
+// 2026-12-02 follow-up: picking a palette wasn't doing anything to that
+// open space, only to buttons/charts, which made the swap barely show up.
+const PALETTES = {
+  "Default":  { bg: "#f4f5f3", accent: "#1f4e8c", accentBg: "#e7eefb", accentText: "#13376a", gold: "#a9792c", goldBg: "#faf1df" },
+  "Slate":    { bg: "#eceef1", accent: "#49586b", accentBg: "#e9ecf0", accentText: "#2c3644", gold: "#8a8f98", goldBg: "#eef0f2" },
+  "Forest":   { bg: "#eaf2ec", accent: "#2f6b4f", accentBg: "#e7f1ec", accentText: "#1c4330", gold: "#b08a3e", goldBg: "#f5eede" },
+  "Sunset":   { bg: "#faeae1", accent: "#c1572c", accentBg: "#fbe9e2", accentText: "#7a331a", gold: "#e0a458", goldBg: "#fbf0e1" },
+  "WVU":      { bg: "#f2efe0", accent: "#002855", accentBg: "#e3e8f0", accentText: "#002855", gold: "#eaaa00", goldBg: "#fcf2d6" },
+  "Pitt":     { bg: "#e8edf9", accent: "#003594", accentBg: "#e5ecf9", accentText: "#003594", gold: "#ffb81c", goldBg: "#fff3dc" }
+};
+// Renamed from "Show me" to "Quick display" per Kevin's 2026-12-02 notes.
+// Radar and Distribution (never fully speced, and nobody used them) were
+// dropped for an IR shortcut and a Suspension shortcut -- each tile now
+// also carries a real description of what it shows and what data drives
+// it, and actually does something on click (see quickDisplay() below),
+// using whatever track/driver/run/lap is currently focused.
+const QUICK_DISPLAY = [
+  { action: "map", label: "Map", desc: "Zooms in on just the lap map for the current selection.", data: "GPS path for the focused track/driver/run/lap.", svg: `<svg width="18" height="18" viewBox="0 0 20 20"><path d="M2 5l5-2 6 2 5-2v12l-5 2-6-2-5 2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M7 3v12M13 5v12" stroke="currentColor" stroke-width="1" opacity=".5"/><circle cx="10" cy="9" r="1.6" fill="#c1572c"/></svg>` },
+  { action: "line", label: "Line chart", desc: "Adds the focused feature's full lap as its own line chart.", data: "The focused feature's time series for this lap.", svg: `<svg width="18" height="18" viewBox="0 0 20 20"><polyline points="2,15 6,9 10,12 14,4 18,8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+  { action: "bar", label: "Bar chart", desc: "Adds the throttle bar, segmented across the lap.", data: "Throttle % time series for this lap.", svg: `<svg width="18" height="18" viewBox="0 0 20 20"><rect x="2" y="10" width="3" height="8" fill="currentColor"/><rect x="8" y="5" width="3" height="13" fill="currentColor"/><rect x="14" y="8" width="3" height="10" fill="currentColor"/></svg>` },
+  { action: "heatmap", label: "Heatmap", desc: "Lights up both rear IR panels using this lap's real tread temps.", data: "RR + RL IR band temps, day-wide color scale.", svg: `<svg width="18" height="18" viewBox="0 0 20 20"><rect x="1" y="1" width="5.5" height="5.5" fill="#1a0a00"/><rect x="7" y="1" width="5.5" height="5.5" fill="#8a2a0a"/><rect x="13" y="1" width="5.5" height="5.5" fill="#e07a1a"/><rect x="1" y="7" width="5.5" height="5.5" fill="#c1572c"/><rect x="7" y="7" width="5.5" height="5.5" fill="#f5c14a"/><rect x="13" y="7" width="5.5" height="5.5" fill="#fff3c2"/><rect x="1" y="13" width="5.5" height="5.5" fill="#4a1500"/><rect x="7" y="13" width="5.5" height="5.5" fill="#d9842f"/><rect x="13" y="13" width="5.5" height="5.5" fill="#ffffff"/></svg>` },
+  { action: "gauge", label: "Gauge", desc: "Adds a speed gauge for the current selection.", data: "Speed time series for this lap.", svg: `<svg width="18" height="18" viewBox="0 0 20 20"><path d="M2 15a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="10" y1="15" x2="14" y2="8" stroke="#c1572c" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="15" r="1.3" fill="currentColor"/></svg>` },
+  { action: "scatter", label: "Scatter plot", desc: "Adds the G-G diagram (lateral vs longitudinal g).", data: "Lateral g + longitudinal g time series.", svg: `<svg width="18" height="18" viewBox="0 0 20 20"><line x1="2" y1="2" x2="2" y2="18" stroke="currentColor" stroke-width="1" opacity=".5"/><line x1="2" y1="18" x2="18" y2="18" stroke="currentColor" stroke-width="1" opacity=".5"/><circle cx="6" cy="13" r="1.4" fill="currentColor"/><circle cx="10" cy="7" r="1.4" fill="currentColor"/><circle cx="13" cy="11" r="1.4" fill="currentColor"/><circle cx="15" cy="5" r="1.4" fill="currentColor"/><circle cx="8" cy="15" r="1.4" fill="currentColor"/></svg>` },
+  { action: "ir", label: "IR shortcut", desc: "Pulls up both rear IR panels (RR + RL) at once.", data: "Rear left + rear right IR band temps for this lap.", svg: `<svg width="18" height="18" viewBox="0 0 20 20"><rect x="2" y="2" width="7" height="16" fill="#8a2a0a"/><rect x="11" y="2" width="7" height="16" fill="#e07a1a"/></svg>` },
+  { action: "susp", label: "Suspension shortcut", desc: "Pulls up all 4 suspension corners (FL/FR/RL/RR) at once.", data: "All 4 corners' suspension travel series for this lap.", svg: `<svg width="18" height="18" viewBox="0 0 20 20"><rect x="2" y="2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="12" y="2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="2" y="12" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="12" y="12" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>` }
+];
+
+// Auto-populates from whatever track/driver/run/lap is currently focused
+// -- clicking a tile pulls the right feature(s) in rather than leaving
+// the panel stagnant, per Kevin's 2026-12-02 notes.
+function quickDisplay(action) {
+  const focus = currentFocusState();
+  if (!focus || !focus.track) return;
+  const base = { track: focus.track, driver: focus.driver, run: focus.run, lap: focus.lap };
+  const add = (fid) => {
+    const candidate = { ...base, feature: fid };
+    if (isDuplicate(candidate)) return null;
+    comparisons.push({ ...candidate, featureLabel: FEATURES.find(f => f.id === fid)?.label || fid });
+    return "c" + (comparisons.length - 1);
+  };
+  if (action === "ir" || action === "heatmap") { add("rr_ir"); add("rl_ir"); }
+  else if (action === "susp") ["susp_fl", "susp_fr", "susp_rl", "susp_rr"].forEach(add);
+  else if (action === "gauge") add("speed");
+  else if (action === "bar") add("throttle");
+  else if (action === "scatter") add("gg");
+  else if (action === "map") {
+    const curFeature = FEATURES.find(f => f.id === focus.feature);
+    const fid = curFeature && curFeature.available ? curFeature.id : "rr_ir";
+    const key = add(fid);
+    if (key) { hiddenPrimary[key] = true; hiddenTelemetry[key] = true; }
+  } else if (action === "line") {
+    const curFeature = FEATURES.find(f => f.id === focus.feature);
+    const fid = curFeature && ["Gauge + line", "Bar + line"].includes(curFeature.view) ? curFeature.id : "throttle";
+    add(fid);
+  }
+  pushHistory();
+  render();
+  renderTools();
+}
+// Used only when there's no real lap record behind the current selection
+// (Pitt, or the brief moment before oct12_site_data.json loads). Flagged
+// clearly as placeholder in the panel itself; see metricsFor() below for
+// the real path.
+const FALLBACK_METRICS = [
+  { id: "laptime", name: "Lap time", unit: "s", single: true, peak: 15.95 },
+  { id: "distance", name: "Distance traveled", unit: "mi", single: true, peak: 0.98 },
+  { id: "speed", name: "speed", unit: "mph", peak: 33.6, mean: 21.4, min: 4.2 },
+  { id: "rrtemp", name: "RR temp", unit: "F", peak: 188, mean: 142, min: 96 },
+  { id: "rltemp", name: "RL temp", unit: "F", peak: 163, mean: 128, min: 89 },
+  { id: "latg", name: "lateral g", unit: "g", peak: 1.4, mean: 0.6, min: 0.02 },
+  { id: "longg", name: "longitudinal g", unit: "g", peak: 0.9, mean: 0.15, min: -1.3 },
+  { id: "frontbrake", name: "front brake pressure", unit: "psi", peak: 412, mean: 95, min: 0 },
+  { id: "rearbrake", name: "rear brake pressure", unit: "psi", peak: 338, mean: 78, min: 0 },
+  { id: "steer", name: "steering angle", unit: "deg", peak: 96, mean: 12, min: -84 },
+  { id: "rpm", name: "RPM", unit: "", peak: 9800, mean: 6200, min: 2100 },
+  { id: "throttle", name: "throttle", unit: "%", peak: 100, mean: 54, min: 12.9 },
+  { id: "coolant", name: "coolant temp", unit: "F", peak: 183, mean: 161, min: 138 },
+  { id: "lambda", name: "exhaust lambda", unit: "", peak: 2.55, mean: 1.4, min: 0.65 },
+  { id: "frontsusp", name: "front suspension travel", unit: "in", peak: 0.96, mean: 0.3, min: -1.1 },
+  { id: "rearsusp", name: "rear suspension travel", unit: "in", peak: 0.77, mean: 0.25, min: -0.29 }
+];
+
+// Real Peak/Mean/Min for whatever lap is selected, pulled straight from
+// the exported CSV stats (rec.metrics), computed by
+// scripts/export_site_data.py from the actual standardized Oct 12 files.
+// Returns null (caller falls back to FALLBACK_METRICS) when this
+// track/driver/run/lap has no real data behind it.
+function metricsFor(state) {
+  const rec = lapRecordFor(state);
+  if (!rec) return null;
+  const m = rec.metrics;
+  return [
+    { id: "laptime", name: "Lap time", unit: "s", single: true, peak: rec.lap_time_s },
+    { id: "distance", name: "Distance traveled", unit: "mi", single: true, peak: rec.distance_mi },
+    { id: "speed", name: "speed", unit: "mph", ...m.speed },
+    { id: "rrtemp", name: "RR temp", unit: "F", ...m.rrtemp },
+    { id: "rltemp", name: "RL temp", unit: "F", ...m.rltemp },
+    { id: "latg", name: "lateral g", unit: "g", ...m.latg },
+    { id: "longg", name: "longitudinal g", unit: "g", ...m.longg },
+    { id: "frontbrake", name: "front brake pressure", unit: "psi", ...m.frontbrake },
+    { id: "rearbrake", name: "rear brake pressure", unit: "psi", ...m.rearbrake },
+    { id: "steer", name: "steering angle", unit: "deg", ...m.steer },
+    { id: "rpm", name: "RPM", unit: "", ...m.rpm },
+    { id: "throttle", name: "throttle", unit: "%", ...m.throttle },
+    { id: "coolant", name: "coolant temp", unit: "F", ...m.coolant },
+    { id: "lambda", name: "exhaust lambda", unit: "", ...m.lambda },
+    { id: "frontsusp", name: "front suspension travel", unit: "in", ...m.frontsusp },
+    { id: "rearsusp", name: "rear suspension travel", unit: "in", ...m.rearsusp }
+  ];
+}
+
+// Which card the Suggestions panel currently reflects. Set whenever you
+// interact with a card (seek the map/target/telemetry, or press play),
+// so the panel always matches whatever lap you were just looking at.
+// Switching focus never touches the main view or its running animations
+// -- only the right rail gets rebuilt.
+let focusedKey = null;
+function setFocusedKey(key) {
+  if (focusedKey === key) return;
+  focusedKey = key;
+  renderRight();
+}
+// Falls back to the current "new" selection, then the first locked
+// comparison, so the panel always shows something sensible before the
+// user has clicked anything.
+function currentFocusState() {
+  if (focusedKey) {
+    const st = stateForKey(focusedKey);
+    if (st && st.track) return st;
+  }
+  // Kevin's 2026-12-02 follow-up: the Suggestions panel (and its IR/
+  // suspension shortcuts in particular) should come up as soon as
+  // track/driver/run/lap are picked, even before a feature is chosen --
+  // unlike the main-view "new" card, the panel doesn't need a feature to
+  // show real Peak/Mean/Min data or the shortcut tiles.
+  const baseReady = sel.track && sel.driver && sel.run && (!needsLapSplit(sel.track) || sel.lap);
+  if (baseReady) return sel;
+  if (comparisons.length) return comparisons[0];
+  return null;
+}
+
+const STAT_CYCLE = ["peak", "mean", "min"];
+const STAT_LABEL = { peak: "Peak", mean: "Mean", min: "Min" };
+// Keyed by lapKey so lap 1 and lap 2 each remember their own
+// Peak/Mean/Min position independently -- flipping focus back and forth
+// between two laps swaps the data shown without resetting either one's
+// cycle back to Peak.
+let dataStat = {};
+
+function cycleStat(id, dir) {
+  const state = currentFocusState();
+  if (!state) return;
+  const lk = lapKeyOf(state);
+  if (!dataStat[lk]) dataStat[lk] = {};
+  const cur = dataStat[lk][id] || 0;
+  const n = STAT_CYCLE.length;
+  dataStat[lk][id] = (cur + dir + n) % n;
+  renderRight(); // only the suggestions panel needs to change
+}
+
+function dataRowHtml(m, lk) {
+  if (m.single) {
+    return `<div class="termrow"><span class="muted">${m.name}</span><span>${m.peak} ${m.unit}</span></div>`;
+  }
+  const cycle = (lk && dataStat[lk] && dataStat[lk][m.id]) || 0;
+  const stat = STAT_CYCLE[cycle];
+  const value = m[stat];
+  return `<div class="termrow" style="align-items:center">
+    <span class="muted" style="display:flex;align-items:center;gap:4px">
+      <button onclick="cycleStat('${m.id}',-1)" aria-label="Previous stat" style="width:20px;height:20px;padding:0;font-size:11px">&lsaquo;</button>
+      ${STAT_LABEL[stat]} ${m.name}
+    </span>
+    <span style="display:flex;align-items:center;gap:4px">
+      ${value} ${m.unit}
+      <button onclick="cycleStat('${m.id}',1)" aria-label="Next stat" style="width:20px;height:20px;padding:0;font-size:11px">&rsaquo;</button>
+    </span>
+  </div>`;
+}
+
+let palette = "Default";
+let toolsCollapsed = false;
+let dupWarning = false;
+// Light is the default: the WVU palette's navy reads as nearly invisible
+// against the dark theme's near-black background, so light is the mode
+// that actually shows the school colors correctly. Dark stays available
+// for anyone who wants it with a different palette.
+let theme = "light";
+let settingsOpen = false;
+let shareOpen = false;
+
+function applyPalette(name) {
+  if (name === "Pitt") { performLogout(); return; } // only a Pitt fan would want these colors -- straight to the login screen
+  palette = name;
+  const p = PALETTES[name];
+  const root = document.documentElement.style;
+  root.setProperty("--bg", p.bg);
+  root.setProperty("--accent", p.accent);
+  root.setProperty("--accent-bg", p.accentBg);
+  root.setProperty("--accent-text", p.accentText);
+  root.setProperty("--gold", p.gold);
+  root.setProperty("--gold-bg", p.goldBg);
+  render();
+}
+
+function applyTheme(name) {
+  theme = name;
+  document.documentElement.setAttribute("data-theme", name);
+  renderTools();
+}
+
+function toggleSettings() { settingsOpen = !settingsOpen; renderTools(); }
+
+function renderTools() {
+  const bar = document.getElementById("toolsBar");
+  // "Pitt" is left out of the dropdown while LOGIN_ENABLED is off -- the
+  // whole point of that option is the logout joke (see performLogout
+  // above), and with no login screen for it to send anyone to right now,
+  // it'd just be a palette option that silently does nothing. Still in
+  // PALETTES itself, so it comes back on its own once the gate is back on.
+  const paletteChoices = LOGIN_ENABLED ? Object.keys(PALETTES) : Object.keys(PALETTES).filter(p => p !== "Pitt");
+  const paletteOptions = paletteChoices.map(p => `<option value="${p}" ${p===palette?"selected":""}>${p}</option>`).join("");
+  if (toolsCollapsed) {
+    bar.innerHTML = `<div class="collapsed-rail">
+      <button onclick="toggleTools()" aria-label="Show tools" style="width:32px;padding:0">&#9660;</button>
+    </div>`;
+  } else {
+    const undoDisabled = historyIndex <= 0;
+    const redoDisabled = historyIndex >= history.length - 1;
+    // Color selection lives under Settings now (it's a display
+    // preference, same as light/dark), not out on the main tool row.
+    const settingsPanel = settingsOpen ? `<div style="display:flex;align-items:center;gap:8px;flex-basis:100%;margin-top:4px;padding-top:8px;border-top:1px solid var(--border);flex-wrap:wrap">
+        <label class="tiny" style="white-space:nowrap">Theme</label>
+        <select style="width:110px" onchange="applyTheme(this.value)">
+          <option value="light" ${theme==="light"?"selected":""}>Light</option>
+          <option value="dark" ${theme==="dark"?"selected":""}>Dark</option>
+        </select>
+        <span class="tiny" style="color:var(--text-3)">WVU colors show truest in Light</span>
+        <label class="tiny" style="white-space:nowrap;margin-left:12px">Color selection</label>
+        <select style="width:110px" onchange="applyPalette(this.value)">${paletteOptions}</select>
+      </div>` : "";
+    const shareDropdown = shareOpen ? `<div style="display:flex;align-items:center;gap:6px;flex-basis:100%;margin-top:4px;padding-top:8px;border-top:1px solid var(--border)">
+        <input id="shareLinkInput" readonly value="${window.location.href}" style="flex:1;height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
+        <button onclick="copyShareLink()">Copy link</button>
+      </div>` : "";
+    bar.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="tiny" style="color:var(--text)">TOOLS</span>
+      <button onclick="undo()" aria-label="Undo" title="Undo" ${undoDisabled?"disabled":""} style="width:32px;padding:0">&#8630;</button>
+      <button onclick="redo()" aria-label="Redo" title="Redo" ${redoDisabled?"disabled":""} style="width:32px;padding:0">&#8631;</button>
+      <button onclick="playAll()" title="Play every feature in the main view from the start of its lap, all in sync">Play all</button>
+      <button onclick="syncLaps()" title="Sync every displayed feature to the most recently selected one's position in its lap">Sync laps</button>
+      <button onclick="toggleShare()" aria-pressed="${shareOpen}">Share link</button>
+      <button onclick="toggleSettings()" aria-pressed="${settingsOpen}">Settings</button>
+      <button onclick="resetAll()">Reset all</button>
+      <button onclick="toggleTools()" aria-label="Hide tools" style="width:32px;padding:0;margin-left:auto">&#9650;</button>
+      ${settingsPanel}
+      ${shareDropdown}
+    </div>`;
+  }
+}
+
+function toggleShare() { shareOpen = !shareOpen; renderTools(); }
+function copyShareLink() {
+  const input = document.getElementById("shareLinkInput");
+  if (input) {
+    input.select();
+    navigator.clipboard && navigator.clipboard.writeText(input.value).catch(() => {});
+  }
+}
+
+// Plays every distinct real lap currently shown in the main view, all in
+// sync, starting every one of them from the very beginning -- overriding
+// wherever any of them happened to already be scrubbed/paused to. One
+// togglePlay() call per distinct lap is enough: its own siblingKeys
+// lookup already animates every card sharing that lap together.
+function playAll() {
+  const seenLap = new Set();
+  allCardKeys().forEach(k => {
+    const state = stateForKey(k);
+    const rec = lapRecordFor(state);
+    if (!rec) return;
+    const lk = lapKeyOf(state);
+    if (seenLap.has(lk)) return;
+    seenLap.add(lk);
+    if (activeAnimations[k]) stopAnimation(k);
+    currentT[k] = 0;
+    togglePlay(k);
+  });
+}
+
+// Snaps every displayed feature (whatever real lap it belongs to) to the
+// same fraction-through-the-lap as the most recently focused card, so a
+// play pressed afterward on any of them picks up the rest of its own lap
+// from that shared position.
+function syncLaps() {
+  const focus = focusedKey && stateForKey(focusedKey) ? focusedKey : null;
+  const t = focus ? (currentT[focus] || 0) : 0;
+  allCardKeys().forEach(k => {
+    const state = stateForKey(k);
+    const rec = lapRecordFor(state);
+    if (!rec) return;
+    stopAnimation(k);
+    const feature = FEATURES.find(f => f.id === state.feature);
+    applyAnimationFrame(k, rec, feature, t);
+    updateSeekInfo(k, rec, t);
+  });
+}
+
+function resetAll() {
+  comparisons = [];
+  sel = { track: "", driver: "", run: "", lap: "", feature: "" };
+  hold = { track: false, driver: false, run: false, lap: false, feature: false };
+  expanded = "new";
+  dupWarning = false;
+  focusedKey = null;
+  pushHistory();
+  render();
+  renderTools();
+}
+function toggleTools() { toolsCollapsed = !toolsCollapsed; renderTools(); applyLayout(); }
+
+// When tools are hidden, its bar shrinks to just a caret lined up with the
+// selection column, and the main view and suggestions slide up to start
+// at the very top instead of waiting below a full width bar.
+function applyLayout() {
+  const shell = document.getElementById("shell");
+  const leftW = leftCollapsed ? "40px" : "230px";
+  const rightW = rightCollapsed ? "40px" : "230px";
+  shell.style.gridTemplateColumns = `${leftW} 1fr ${rightW}`;
+  shell.style.gridTemplateRows = "auto 1fr";
+  shell.style.gridTemplateAreas = toolsCollapsed
+    ? `"tcap main right" "left main right"`
+    : `"tools tools tools" "left main right"`;
+  document.getElementById("toolsBar").style.gridArea = toolsCollapsed ? "tcap" : "tools";
+  document.getElementById("leftRail").style.gridArea = "left";
+  document.getElementById("mainView").style.gridArea = "main";
+  document.getElementById("rightRail").style.gridArea = "right";
+}
+
+function matchesComparison(state, c) {
+  return state.track === c.track && state.driver === c.driver && state.run === c.run
+    && (state.lap || "") === (c.lap || "")
+    && (FEATURES.find(f=>f.id===state.feature)?.label || state.feature) === c.featureLabel;
+}
+
+function isDuplicate(state) {
+  return comparisons.some(c => matchesComparison(state, c));
+}
+
+function summaryOf(c) {
+  const lapPart = needsLapSplit(c.track) ? ` &middot; Lap ${c.lap}` : "";
+  return `<b>${c.track}</b> &middot; ${c.driver} &middot; Run ${c.run}${lapPart} &middot; ${c.featureLabel}`;
+}
+
+function fieldsHtml(state, idx) {
+  const prefix = idx === "new" ? "new" : "c" + idx;
+  // hold only makes sense while building up the next comparison to add;
+  // editing an already-locked comparison in place changes it directly,
+  // so hold checkboxes (and the shared hold state) are hidden there
+  const showHold = idx === "new";
+  const holdBox = (key) => showHold
+    ? `<label class="ctrl-label"><input type="checkbox" ${hold[key]?"checked":""} onchange="hold.${key}=this.checked">hold</label>`
+    : "";
+  const drivers = state.track ? Object.keys(DATA[state.track]) : [];
+  const runs = runOptionsFor(state.track, state.driver);
+  const laps = lapOptionsFor(state.track, state.driver, state.run);
+  const showLap = needsLapSplit(state.track);
+  return `
+    <div class="field">
+      <label class="tiny">Track</label>
+      <div class="row2">
+        <select onchange="setField('${prefix}','track',this.value)">${buildSelect(Object.keys(DATA), state.track, "-- choose --")}</select>
+        ${holdBox("track")}
+      </div>
+    </div>
+    <div class="field">
+      <label class="tiny">Driver</label>
+      <div class="row2">
+        <select onchange="setField('${prefix}','driver',this.value)" ${!state.track?"disabled":""}>${buildSelect(drivers, state.driver, "-- choose --")}</select>
+        ${holdBox("driver")}
+      </div>
+    </div>
+    <div class="field">
+      <label class="tiny">Run</label>
+      <div class="row2">
+        <select onchange="setField('${prefix}','run',this.value)" ${!state.driver?"disabled":""}>${buildSelect(runs, state.run, runs.length?"-- choose --":"no runs")}</select>
+        ${holdBox("run")}
+      </div>
+    </div>
+    ${showLap ? `
+    <div class="field">
+      <label class="tiny">Lap</label>
+      <div class="row2">
+        <select onchange="setField('${prefix}','lap',this.value)" ${!state.run?"disabled":""}>${buildSelect(laps, state.lap, laps.length?"-- choose --":"no complete laps")}</select>
+        ${holdBox("lap")}
+      </div>
+    </div>` : ""}
+    <div class="field">
+      <label class="tiny">Feature</label>
+      <div class="row2">
+        <select onchange="setField('${prefix}','feature',this.value)" ${(showLap?!state.lap:!state.run)?"disabled":""}>${buildSelect(FEATURES.filter(f=>f.available), state.feature, "-- choose --")}</select>
+        ${holdBox("feature")}
+      </div>
+    </div>
+  `;
+}
+
+// One render function per view template, agreed 2026-12-02. Real numbers
+// come later; these draw the shape and layout so the team can react to
+// the look now. Matches the real make_display.py look: single-corner IR
+// panel with all 16 bands (never both sides when only one is selected),
+// a lap map with a position dot, and a throttle/brake strip under every
+// card, same as the actual render tool produces.
+// Matplotlib's "hot" colormap, 16 steps, black (coldest) to white (hottest),
+// red/orange/yellow climbing in between. This is the real per-run color
+// scale: it's built from the 1st-99th percentile of that run's own tire
+// temps (tires get swapped between runs, so each run is its own scale),
+// not a fixed color per band. Real data will map each band's instantaneous
+// temp into this gradient; these 16 steps show the gradient itself.
+const IR_BAND_COLORS = ["#000000","#330000","#660000","#990000","#cc0000","#ff0000","#ff3300","#ff6600",
+  "#ff9900","#ffcc00","#ffff00","#ffff33","#ffff66","#ffff99","#ffffcc","#ffffff"];
+const IR_OVER_COLOR = "#00e5ff";   // hotter than this run's 99th percentile
+const IR_UNDER_COLOR = "#0033a0";  // colder than this run's 1st percentile
+const IR_UNDER_PATTERN = `repeating-linear-gradient(45deg,#000,#000 2px,${IR_UNDER_COLOR} 2px,${IR_UNDER_COLOR} 4px)`;
+
+function bandColorFor(value, lo, hi) {
+  if (value > hi) return IR_OVER_COLOR;
+  if (value < lo) return IR_UNDER_PATTERN;
+  const t = (value - lo) / ((hi - lo) || 1);
+  return IR_BAND_COLORS[Math.round(t * (IR_BAND_COLORS.length - 1))];
+}
+
+// cornerLabel/hasData as before. bands is this lap's real 16 band temps
+// (mean over the lap, one still-frame snapshot) and scale is the real
+// [1st pct, 99th pct] for that side, both from oct12_site_data.json --
+// the exact rule from CLAUDE.md: whole-day scale per side, not per lap,
+// so one bad lap doesn't wash out the color scale for every other lap.
+function irPanelHtml(cornerLabel, hasData, bands, scale, key) {
+  if (!hasData) {
+    return `<div style="background:#3a3a3a;height:150px;position:relative;display:flex;align-items:center;justify-content:center">
+      <span style="position:absolute;top:4px;left:4px;background:#111;color:#eee;font-size:11px;padding:2px 6px">${cornerLabel}</span>
+      <span class="muted" style="font-size:12px">No IR sensor logged</span>
+    </div>`;
+  }
+  const [lo, hi] = scale || [80, 220];
+  // Each band gets a stable id so applyAnimationFrame can repaint it
+  // live from the real per-sample IR series during play/scrub, instead
+  // of this panel only ever showing one fixed lap-average snapshot.
+  // v === null means this specific band has no real sensor logged at
+  // all (Pitt's RR corner is missing T13/T14 on every file -- see
+  // export_pitt_site_data.py) -- shown as its own muted placeholder
+  // slot instead of a fabricated color.
+  const bandDivs = bands.map((v, i) => {
+    if (v === null) {
+      return `<div id="irband-${key}-${i}" style="flex:1;height:100%;background:#2a2a2a;display:flex;align-items:center;justify-content:center" title="No sensor logged for this band"><span style="font-size:7px;color:#777">N/A</span></div>`;
+    }
+    const bg = bandColorFor(v, lo, hi);
+    return `<div id="irband-${key}-${i}" style="flex:1;height:100%;background:${bg}" title="${v.toFixed(1)} F"></div>`;
+  }).join("");
+  return `<div style="background:#111;height:110px;position:relative;display:flex">
+      <span style="position:absolute;top:4px;left:4px;background:#000;color:#eee;font-size:11px;padding:2px 6px;z-index:1">${cornerLabel}</span>
+      ${bandDivs}
+    </div>
+    <div style="display:flex;background:#111">${bands.map((v,i) => `<span style="flex:1;text-align:center;font-size:8px;color:#888">${i+1}</span>`).join("")}</div>
+    <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+      <span class="tiny" style="color:#888">${lo.toFixed(0)}&deg;F</span>
+      <div style="flex:1;height:8px;background:linear-gradient(to right, ${IR_BAND_COLORS.join(",")})"></div>
+      <span class="tiny" style="color:#888">${hi.toFixed(0)}&deg;F</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:4px">
+      <span class="tiny" style="color:${IR_UNDER_COLOR};background:${IR_UNDER_PATTERN};padding:1px 5px;border-radius:2px">below range</span>
+      <span class="tiny" style="color:#000;background:${IR_OVER_COLOR};padding:1px 5px;border-radius:2px">above range</span>
+    </div>`;
+}
+
+// Real GPS path (Lat/Lon, full resolution and aspect-correct) when the
+// lap record has one; otherwise a schematic closed loop so an unloaded
+// state still shows something instead of a blank box. closedLoop says
+// whether to connect the last point back to the first with "Z" -- Kevin
+// flagged that this was drawing a straight line across Pitt's shape,
+// since Pitt is point to point (launch and finish are two different real
+// places on the ground), not an actual closed loop like Oct 12's lot.
+function lapMapHtml(rec, key, closedLoop) {
+  const dot = rec ? rec.gps_path[0] : [50, 8];
+  const path = rec
+    ? `M${rec.gps_path.map(p => p.join(",")).join(" L")}${closedLoop ? " Z" : ""}`
+    : `M50 8 C72 8 86 25 80 45 C76 60 60 58 62 72 C70 88 50 96 32 88 C16 80 12 55 22 38 C14 28 16 14 32 10 C38 8 44 6 50 8 Z`;
+  return `<div ${rec ? `onpointerdown="startMapDrag(event,'${key}')" style="cursor:crosshair"` : ""} title="${rec ? "Click or drag the dot (or anywhere on the track) to scrub" : ""}">
+      <svg width="100%" viewBox="0 0 100 100" style="aspect-ratio:1/1;display:block">
+        <path d="${path}" fill="none" style="stroke:var(--accent)" stroke-width="3" stroke-linejoin="round"/>
+        <circle id="dot-${key}" cx="${dot[0]}" cy="${dot[1]}" r="5" fill="#fff" style="mix-blend-mode:difference"/>
+      </svg>
+    </div>
+    <p class="tiny" style="text-align:center;color:#777;margin-top:-4px">${rec ? "lap map, real GPS" : "lap map (schematic, no GPS data)"}</p>
+    ${rec ? `<p id="seekInfo-${key}" class="tiny" style="text-align:center;color:var(--accent);margin-top:2px">click track to scrub</p>` : ""}`;
+}
+
+// Real throttle/brake time series for the lap when there's a record,
+// resampled to 30 points by the export script -- same real readings, not
+// interpolated-in values. The cursor line is a fixed still-frame position
+// for now; play/simulate (tomorrow) will move it.
+// Shared sizing for every telemetry-style chart (the lap throttle/brake
+// strip and every gauge/bar/suspension mini chart underneath them).
+// Kevin's 2026-12-02 follow-up: the "100%" label was getting clipped by
+// the SVG's own top edge (dominant-baseline="middle" at y=0 means half
+// the text draws above y=0, which sat outside the viewBox), and he asked
+// for the chart stretched a bit more besides -- CHART_PAD reserves real
+// room above/below the plotted line so nothing at the very top or
+// bottom edge gets cut off, and CHART_H (was 50) is taller.
+const CHART_W = 280, CHART_H = 60, CHART_PAD = 8;
+const CHART_VIEWBOX_H = CHART_H + CHART_PAD * 2;
+
+// Fixed reference grid: horizontal at 0/25/50/75/100% of chart height,
+// vertical at quarter/half/three-quarter of the lap, both as plain
+// faint lines, not tied to either series' own units.
+function telemetryGridHtml() {
+  // Percent labels sit in a reserved left gutter outside the plotted
+  // area (viewBox starts at x=-40) instead of floating on top of the
+  // lines, so they read clean instead of overlapping the chart.
+  const hLines = [100, 75, 50, 25, 0].map(pct => {
+    const y = CHART_PAD + (100 - pct) / 100 * CHART_H;
+    return `<line x1="0" y1="${y}" x2="${CHART_W}" y2="${y}" stroke="#5c6470" stroke-width="1"/><text x="-8" y="${y}" font-size="8" fill="#8a919c" text-anchor="end" dominant-baseline="middle">${pct}%</text>`;
+  }).join("");
+  const vLines = [CHART_W / 4, CHART_W / 2, CHART_W * 3 / 4].map(x => `<line x1="${x}" y1="${CHART_PAD}" x2="${x}" y2="${CHART_PAD + CHART_H}" stroke="#5c6470" stroke-width="1" stroke-dasharray="2,2"/>`).join("");
+  // Solid bookend bars at the lap's exact start and end, instead of
+  // leaving the chart's edges open.
+  const edgeLines = `<line x1="0" y1="${CHART_PAD}" x2="0" y2="${CHART_PAD + CHART_H}" stroke="#8a919c" stroke-width="2"/><line x1="${CHART_W}" y1="${CHART_PAD}" x2="${CHART_W}" y2="${CHART_PAD + CHART_H}" stroke="#8a919c" stroke-width="2"/>`;
+  return hLines + vLines + edgeLines;
+}
+
+// Click OR drag anywhere on the strip to scrub. A single click still
+// seeks once; pressing down and moving the cursor keeps seeking
+// continuously, same as dragging a normal scrubber, instead of forcing
+// a fresh click for every point along the lap. The map dot, the G-G
+// dot, and every sibling card move in lockstep either way, through the
+// same seekAllTo this click path already used.
+function startTelemetryDrag(evt, key) {
+  const container = evt.currentTarget;
+  seekTelemetry(evt, key, container);
+  const move = (e) => seekTelemetry(e, key, container);
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+}
+
+// The line chart that used to sit squeezed inside the gauge/bar SVG now
+// lives below it as its own full-width strip, with the same grid/axis
+// labels as the lap's throttle/brake telemetry chart so it reads the same
+// way. lines is 1 entry normally, or 2 for the combined front/rear brake
+// card (two colors, a small legend instead of a single caption).
+function miniChartHtml(lines, sharedRange) {
+  const polylines = lines.map(l => (l.series && l.series.length)
+    ? `<polyline points="${seriesPolyline(l.series, 0, CHART_PAD, CHART_W, CHART_H, sharedRange)}" fill="none" style="stroke:${l.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+    : "").join("");
+  const caption = lines.length > 1
+    ? `<div style="display:flex;justify-content:center;gap:14px;font-size:9px;margin-top:2px">${lines.map(l => `<span style="color:${l.color}">&#9644; ${l.label}</span>`).join("")}</div>`
+    : `<p class="tiny" style="text-align:center;margin:2px 0 0">${lines[0].label}</p>`;
+  return `<div style="margin-top:6px">
+    <svg width="100%" height="${CHART_VIEWBOX_H}" viewBox="-40 0 320 ${CHART_VIEWBOX_H}" preserveAspectRatio="none">
+      ${telemetryGridHtml()}
+      ${polylines}
+    </svg>
+    <div style="display:flex;justify-content:space-between;font-size:9px;color:#888"><span>Lap start</span><span>Lap end</span></div>
+    ${caption}
+  </div>`;
+}
+
+function telemetryStripHtml(rec, key) {
+  const throttle = rec ? seriesPolyline(rec.series.throttle, 0, CHART_PAD, CHART_W, CHART_H) : "0,46 20,36 40,41 60,22 80,44 100,48 120,27 140,32 160,25 180,37 200,29 220,42 240,18 260,35 280,39";
+  const brake = rec ? seriesPolyline(rec.series.brake_f, 0, CHART_PAD, CHART_W, CHART_H) : "0,60 20,57 40,27 60,55 80,59 100,22 120,58 140,55 160,25 180,57 200,59 220,29 240,55 260,23 280,53";
+  return `<div style="margin-top:8px" ${rec ? `onpointerdown="startTelemetryDrag(event,'${key}')" style="cursor:crosshair;margin-top:8px"` : ""} title="${rec ? "Click or drag anywhere on the telemetry to scrub" : ""}">
+      <svg width="100%" height="${CHART_VIEWBOX_H}" viewBox="-40 0 320 ${CHART_VIEWBOX_H}" preserveAspectRatio="none">
+        ${telemetryGridHtml()}
+        <line id="cursor-${key}" x1="0" y1="0" x2="0" y2="${CHART_VIEWBOX_H}" stroke="#999" stroke-width="1.5"/>
+        <polyline points="${throttle}" fill="none" style="stroke:var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="${brake}" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div style="display:flex;justify-content:space-between;font-size:9px;color:#888"><span>Lap start</span><span style="color:var(--gold)">&#9644; Throttle %${rec?"":" (placeholder)"}</span><span style="color:var(--accent)">&#9644; Front brake psi</span><span>Lap end</span></div>
+    </div>`;
+}
+
+// range per channel id, used to place the needle/bar/dot and to scale the
+// real line trace next to it. Not every possible reading in the dataset
+// fits neatly in these, so they're generous rather than exact instrument
+// redlines.
+const CHANNEL_RANGE = {
+  lambda: [0, 3], speed: [0, 70], rpm: [0, 12000], coolant: [80, 240],
+  // Brake sensors read a little below 0 at rest (noise), so the range
+  // starts negative too -- real readings do dip under 0 sometimes, and
+  // the bar should show that as a red dip below the line, not clamp it
+  // away to a flat zero.
+  throttle: [0, 100], brake_f: [-50, 500], brake_r: [-50, 500], steer: [-90, 90],
+  latg: [-2, 2], longg: [-2, 2]
+};
+const METRIC_KEY_FOR_FEATURE = { throttle: "throttle", brake_f: "frontbrake", brake_r: "rearbrake" };
+const BAR_COLOR = { throttle: "var(--gold)", brake_f: "var(--gold)", brake_r: "var(--accent)" };
+
+// Shared by the standalone Bar + line view and the combined front/rear
+// brake card: draws one bar against a zero baseline, tick labels every
+// 100 psi (brake channels only -- throttle is a plain 0-100% bar), and
+// dips the bar below the line in red when the real reading is negative.
+function barSvgInner(featureId, rec, key) {
+  const range = CHANNEL_RANGE[featureId] || [0, 100];
+  const metricKey = METRIC_KEY_FOR_FEATURE[featureId];
+  const val = rec ? rec.metrics[metricKey].peak : 0;
+  const unit = featureId === "throttle" ? "%" : "psi";
+  const isPsi = unit === "psi";
+  const zeroY = 130 - clampT(0, range[0], range[1]) * 120;
+  const valY = 130 - clampT(val, range[0], range[1]) * 120;
+  const barTop = Math.min(zeroY, valY), barH = Math.abs(zeroY - valY) || 0.01;
+  const barColor = val < 0 ? "#c0392b" : (BAR_COLOR[featureId] || "var(--gold)");
+  let ticks = "";
+  if (isPsi) {
+    const lines = [];
+    for (let v = Math.ceil(range[0] / 100) * 100; v <= range[1]; v += 100) {
+      const y = 130 - clampT(v, range[0], range[1]) * 120;
+      lines.push(`<line x1="51" y1="${y.toFixed(1)}" x2="57" y2="${y.toFixed(1)}" stroke="var(--text-2)" stroke-width="1.5"/><text x="61" y="${y.toFixed(1)}" font-size="8" fill="var(--text-2)" dominant-baseline="middle">${v}</text>`);
+    }
+    ticks = lines.join("");
+  }
+  return `<rect x="15" y="10" width="36" height="120" fill="#2a2f3a"/>
+    <line x1="13" y1="${zeroY.toFixed(1)}" x2="53" y2="${zeroY.toFixed(1)}" stroke="var(--text-2)" stroke-width="1"/>
+    <rect id="bar-${key}" x="15" y="${barTop.toFixed(1)}" width="36" height="${barH.toFixed(1)}" style="fill:${barColor}"/>
+    ${ticks}
+    <text id="barText-${key}" x="33" y="135" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="600">${rec ? val : "--"} ${unit}</text>`;
+}
+
+// Kevin's note: the box should stay one fixed size and just slide up and
+// down the rail as the suspension compresses/extends, with the inch
+// number inside it -- not a box that stretches taller/shorter the way it
+// did before (that's what made the old oval next to it meaningless too,
+// since it was a leftover tire silhouette that never really fit either).
+function shockSvgInner(featureId, rec, key) {
+  // rec.metrics only has one combined "frontsusp"/"rearsusp" peak (shared
+  // by both corners on that side), which is exactly why the static number
+  // used to look wrong/stagnant on whichever corner wasn't driving that
+  // shared peak -- reading the real per-corner series directly instead
+  // gives FL, FR, RL, RR each their own true peak.
+  const series = rec ? rec.series[featureId] : null;
+  const val = series && series.length ? Math.max(...series) : 0;
+  const t = clampT(val, -1.5, 1.5);
+  // Kevin's 2026-12-02 follow-up: the box and its number were too small
+  // to read -- bigger box, bigger text (SHOCK_BOX_H/2 below has to match
+  // applyAnimationFrame's own box resize during playback).
+  const boxW = 64, boxH = 36;
+  const cy = 112 - t * 90;
+  // Kevin's 2026-12-02 follow-up: thin horizontal tick marks every 0.25
+  // in along the rail, so the box's position reads as an actual scale
+  // instead of a bare line.
+  let ticks = "";
+  for (let v = -1.5; v <= 1.5 + 1e-6; v += 0.25) {
+    const ty = 112 - clampT(v, -1.5, 1.5) * 90;
+    ticks += `<line x1="74" y1="${ty.toFixed(1)}" x2="86" y2="${ty.toFixed(1)}" stroke="#889" stroke-width="1.2"/>`;
+  }
+  return `<line x1="80" y1="14" x2="80" y2="118" stroke="#889" stroke-width="7"/>
+    ${ticks}
+    <rect id="shockbox-${key}" x="${80 - boxW / 2}" y="${(cy - boxH / 2).toFixed(1)}" width="${boxW}" height="${boxH}" rx="5" fill="var(--panel)" style="stroke:var(--gold)" stroke-width="5"/>
+    <text id="shockText-${key}" x="80" y="${(cy + 5).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="16" font-weight="700">${rec ? val.toFixed(2) : "--"} in</text>`;
+}
+// Keep in sync with shockSvgInner's boxH above (half of it) -- used by
+// applyAnimationFrame to reposition the box during playback.
+const SHOCK_BOX_HALF_H = 18;
+
+// Kevin's 2026-12-02 follow-up rule for showing 2+ suspension corners at
+// once: always the full 2x2 grid at each corner's real position on the
+// car (FL top-left, FR top-right, RL bottom-left, RR bottom-right), with
+// a blank cell for whatever isn't added. An earlier version picked a
+// compact STACK/SPREAD shape depending on which 2 corners were chosen,
+// but that let a corner's on-screen position change depending on what
+// else was added -- see suspCellHtml and toggleHideSuspCorner for how
+// hiding one now leaves its slot blank instead of letting a neighbor
+// slide into it.
+const SUSP_CORNERS = { susp_fl: "FL", susp_fr: "FR", susp_rl: "RL", susp_rr: "RR" };
+const SUSP_LINE_COLOR = { susp_fl: "#c1572c", susp_fr: "var(--gold)", susp_rl: "var(--accent)", susp_rr: "#2f6b4f" };
+
+function suspCellHtml(featureId, rec, cardKey) {
+  // Kevin's 2026-12-02 follow-up: each corner has to stay at its real
+  // position on the car (FL top-left, FR top-right, RL bottom-left, RR
+  // bottom-right) no matter what's hidden -- hiding a corner must leave
+  // its grid slot blank, not let a neighbor slide into it. That means
+  // this can't use display:none (which pulls the cell out of the grid
+  // entirely); visibility:hidden keeps the slot's space reserved.
+  // Kevin's 2026-12-02 follow-up: bigger and closer together, so the 4
+  // corners read like one connected instrument instead of 4 separate
+  // small drawings -- max-width raised and the cell's own gap tightened
+  // (the grid's gap is tightened in suspComboCardHtml's combo-grid style).
+  return `<div class="susp-cell" id="primarywrap-${cardKey}" style="visibility:${hiddenPrimary[cardKey] ? "hidden" : "visible"};gap:1px">
+    <svg width="100%" viewBox="0 0 160 140" style="aspect-ratio:1.14/1;display:block;max-width:210px">${shockSvgInner(featureId, rec, cardKey)}</svg>
+    <span class="tiny" style="font-weight:600;color:var(--text)">${SUSP_CORNERS[featureId]}</span>
+  </div>`;
+}
+
+// items: [{ state, featureId, cardKey }], already confirmed (by the
+// caller) to share one real lap. Reuses the FIRST item's cardKey as the
+// "key" for play/map/telemetry/graph -- togglePlay's own siblingKeys
+// lookup already finds every other card (including the other corners)
+// on this same real lap and animates each by its own real cardKey, so no
+// separate synthetic key is needed here.
+function suspComboCardHtml(items, rec, showTelemetry) {
+  const groupKey = items[0].cardKey;
+  const cellFor = (fid) => {
+    const item = items.find(i => i.state.feature === fid);
+    return item ? suspCellHtml(fid, rec, item.cardKey) : `<div class="susp-cell"></div>`;
+  };
+  // Kevin's 2026-12-02 follow-up: always lay out the full 2x2 (FL top-
+  // left, FR top-right, RL bottom-left, RR bottom-right) so every corner
+  // sits at its real position on the car, with a blank cell for whatever
+  // isn't added -- not the compact STACK/SPREAD shapes this used to pick
+  // based on which 2 corners were chosen, which let corners swap visual
+  // position depending on what else was on screen.
+  const figures = `<div class="combo-grid" style="grid-template-columns:1fr 1fr">${cellFor("susp_fl")}${cellFor("susp_fr")}${cellFor("susp_rl")}${cellFor("susp_rr")}</div>`;
+
+  const hideBoxes = items.map(i => `<label class="ctrl-label"><input type="checkbox" ${hiddenPrimary[i.cardKey] ? "checked" : ""} onchange="toggleHideSuspCorner('${i.cardKey}')">Hide ${SUSP_CORNERS[i.state.feature]}</label>`).join("");
+  const lines = items.map(i => ({ series: rec ? rec.series[i.state.feature] : null, color: SUSP_LINE_COLOR[i.state.feature], label: SUSP_CORNERS[i.state.feature] }));
+  // Same -1.5..1.5in scale the shock-rail box above uses for every
+  // corner, shared across all 4 lines here instead of each one
+  // auto-scaling to its own min/max -- see seriesPolyline's comment.
+  const graph = miniChartHtml(lines, [-1.5, 1.5]);
+  const first = items[0].state;
+  const lapPart = needsLapSplit(first.track) ? `, lap ${first.lap}` : "";
+  const cornerLabels = items.map(i => SUSP_CORNERS[i.state.feature]).join("/");
+  return `<div class="card" style="padding:8px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+        <p class="tiny" style="margin:0">${first.driver} &middot; run ${first.run}${lapPart} &middot; Suspension travel (${cornerLabels})${rec ? ` &middot; lap time ${rec.lap_time_s}s` : ""}</p>
+        <button id="playbtn-${groupKey}" onclick="togglePlay('${groupKey}')" title="${rec ? "Play / simulate this lap" : "No real data to play for this track yet"}" ${rec ? "" : "disabled"} style="background:#2a2f3a;border:none;color:#e8e8e8;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:11px;flex-shrink:0">&#9654;</button>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap">
+        ${hideBoxes}
+        <label class="ctrl-label"><input type="checkbox" ${hiddenMap[groupKey] ? "checked" : ""} onchange="toggleHideMap('${groupKey}')">Hide map</label>
+        ${showTelemetry ? `<label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[groupKey] ? "checked" : ""} onchange="toggleHideTelemetry('${groupKey}')">Hide telemetry</label>` : ""}
+        <label class="ctrl-label"><input type="checkbox" ${hiddenGraph[groupKey] ? "checked" : ""} onchange="toggleHideGraph('${groupKey}')">Hide graph</label>
+      </div>
+      <div style="display:flex;gap:6px;align-items:flex-start">
+        <div style="flex:1.3;min-width:0;max-width:260px">${figures}</div>
+        <div id="mapwrap-${groupKey}" style="flex:1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing")}</div>
+      </div>
+      <div id="graphwrap-${groupKey}" style="display:${hiddenGraph[groupKey] ? "none" : ""}">${graph}</div>
+      ${showTelemetry
+        ? `<div id="telemetrywrap-${groupKey}" style="display:${hiddenTelemetry[groupKey] ? "none" : ""}">${telemetryStripHtml(rec, groupKey)}</div>`
+        : `<p class="tiny" style="color:var(--text-3);margin-top:6px">Telemetry shown above &mdash; same lap, same real throttle/brake data</p>`}
+      ${!rec ? `<p class="tiny" style="color:var(--gold);margin-top:6px">No real data wired for this track yet &mdash; showing placeholder shapes</p>` : ""}
+    </div>`;
+}
+
+// Front + rear brake pressure together: Kevin wants the two bars sitting
+// right next to each other (not two separate cards) with one shared line
+// chart underneath in the front/rear colors, same idea as the suspension
+// combo above but simpler since there's no STACK/SPREAD choice to make.
+function brakeComboCardHtml(items, rec, showTelemetry) {
+  const groupKey = items[0].cardKey;
+  const front = items.find(i => i.state.feature === "brake_f");
+  const rear = items.find(i => i.state.feature === "brake_r");
+  const bars = [front, rear].map(i => `<div id="primarywrap-${i.cardKey}" style="flex:1;max-width:110px;display:${hiddenPrimary[i.cardKey] ? "none" : ""}">
+      <svg width="100%" viewBox="0 0 95 140" style="aspect-ratio:0.68/1;display:block">${barSvgInner(i.state.feature, rec, i.cardKey)}</svg>
+      <p class="tiny" style="text-align:center;font-weight:600">${i.state.feature === "brake_f" ? "Front" : "Rear"}</p>
+    </div>`).join("");
+  const hideBoxes = [front, rear].map(i => `<label class="ctrl-label"><input type="checkbox" ${hiddenPrimary[i.cardKey] ? "checked" : ""} onchange="toggleHidePrimary('${i.cardKey}')">Hide ${i.state.feature === "brake_f" ? "front" : "rear"} bar</label>`).join("");
+  const lines = [
+    { series: rec ? rec.series.brake_f : null, color: "var(--gold)", label: "Front brake psi" },
+    { series: rec ? rec.series.brake_r : null, color: "var(--accent)", label: "Rear brake psi" }
+  ];
+  const graph = miniChartHtml(lines);
+  const first = items[0].state;
+  const lapPart = needsLapSplit(first.track) ? `, lap ${first.lap}` : "";
+  return `<div class="card" style="padding:8px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+        <p class="tiny" style="margin:0">${first.driver} &middot; run ${first.run}${lapPart} &middot; Front + rear brake pressure${rec ? ` &middot; lap time ${rec.lap_time_s}s` : ""}</p>
+        <button id="playbtn-${groupKey}" onclick="togglePlay('${groupKey}')" title="${rec ? "Play / simulate this lap" : "No real data to play for this track yet"}" ${rec ? "" : "disabled"} style="background:#2a2f3a;border:none;color:#e8e8e8;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:11px;flex-shrink:0">&#9654;</button>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap">
+        ${hideBoxes}
+        <label class="ctrl-label"><input type="checkbox" ${hiddenMap[groupKey] ? "checked" : ""} onchange="toggleHideMap('${groupKey}')">Hide map</label>
+        ${showTelemetry ? `<label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[groupKey] ? "checked" : ""} onchange="toggleHideTelemetry('${groupKey}')">Hide telemetry</label>` : ""}
+        <label class="ctrl-label"><input type="checkbox" ${hiddenGraph[groupKey] ? "checked" : ""} onchange="toggleHideGraph('${groupKey}')">Hide graph</label>
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-start">
+        <div style="flex:1;min-width:0;display:flex;gap:8px;justify-content:center">${bars}</div>
+        <div id="mapwrap-${groupKey}" style="flex:1.1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing")}</div>
+      </div>
+      <div id="graphwrap-${groupKey}" style="display:${hiddenGraph[groupKey] ? "none" : ""}">${graph}</div>
+      ${showTelemetry
+        ? `<div id="telemetrywrap-${groupKey}" style="display:${hiddenTelemetry[groupKey] ? "none" : ""}">${telemetryStripHtml(rec, groupKey)}</div>`
+        : `<p class="tiny" style="color:var(--text-3);margin-top:6px">Telemetry shown above &mdash; same lap, same real throttle/brake data</p>`}
+      ${!rec ? `<p class="tiny" style="color:var(--gold);margin-top:6px">No real data wired for this track yet &mdash; showing placeholder shapes</p>` : ""}
+    </div>`;
+}
+
+// What each primary visual's hide toggle is called, so "hide feature"
+// never shows up for a view that has a real name. Anything not listed
+// here (a future view type) falls back to the generic "feature" label.
+const PRIMARY_HIDE_LABEL = {
+  "IR quad box": "IR panel",
+  "Gauge + line": "gauge",
+  "Bar + line": "bar",
+  "Wheel gauge + line": "wheel",
+  "Target plot": "target",
+  "Shock + tire diagram": "shock diagram",
+  "Big number": "number"
+};
+
+function clampT(v, lo, hi) { return Math.min(1, Math.max(0, (v - lo) / ((hi - lo) || 1))); }
+
+const VIEW_RENDERERS = {
+  "IR quad box": (ctx) => {
+    const labelMap = { rr_ir: "RR", rl_ir: "RL", fr_ir: "FR", fl_ir: "FL" };
+    const corner = labelMap[ctx.feature.id];
+    if (!ctx.feature.available) return irPanelHtml(corner, false);
+    const sideKey = ctx.feature.id === "rr_ir" ? "RR" : "LR";
+    const bands = ctx.rec ? ctx.rec[`ir_${sideKey.toLowerCase()}_bands`] : Array(16).fill(0);
+    const scaleSource = ctx.track === "Pitt shootout" ? pittSiteData : siteData;
+    const scale = scaleSource && scaleSource.day_scale[sideKey];
+    return irPanelHtml(corner, true, bands, scale, ctx.key);
+  },
+  "Gauge + line": (ctx) => {
+    const range = CHANNEL_RANGE[ctx.feature.id] || [0, 100];
+    const val = ctx.rec ? ctx.rec.metrics[ctx.feature.id].peak : 0;
+    const t = clampT(val, range[0], range[1]);
+    const angle = (180 - t * 180) * Math.PI / 180;
+    const nx = (110 + 62 * Math.cos(angle)).toFixed(1), ny = (110 - 62 * Math.sin(angle)).toFixed(1);
+    const unit = { lambda: "", speed: "mph", rpm: "rpm", coolant: "F" }[ctx.feature.id] || "";
+    // Five printed tick marks/numbers around the dial face (0/25/50/75/100%
+    // of this channel's real range), same as a real RPM/speedo gauge, so
+    // the needle position means something instead of being a bare sweep.
+    const decimals = (range[1] - range[0]) <= 5 ? 1 : 0;
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map(frac => {
+      const a = (180 - frac * 180) * Math.PI / 180;
+      const tx1 = (110 + 72 * Math.cos(a)).toFixed(1), ty1 = (110 - 72 * Math.sin(a)).toFixed(1);
+      const tx2 = (110 + 78 * Math.cos(a)).toFixed(1), ty2 = (110 - 78 * Math.sin(a)).toFixed(1);
+      const nx2 = (110 + 86 * Math.cos(a)).toFixed(1), ny2 = (110 - 86 * Math.sin(a)).toFixed(1);
+      const label = (range[0] + frac * (range[1] - range[0])).toFixed(decimals);
+      return `<line x1="${tx1}" y1="${ty1}" x2="${tx2}" y2="${ty2}" stroke="var(--text-2)" stroke-width="2"/><text x="${nx2}" y="${ny2}" text-anchor="middle" dominant-baseline="middle" font-size="8" fill="var(--text-2)">${label}</text>`;
+    }).join("");
+    return `<svg width="100%" viewBox="0 0 220 140" style="aspect-ratio:1.6/1;display:block">
+      <path d="M40 110 A70 70 0 0 1 180 110" fill="none" stroke="#556" stroke-width="8" stroke-linecap="round"/>
+      ${ticks}
+      <line id="needle-${ctx.key}" x1="110" y1="110" x2="${nx}" y2="${ny}" style="stroke:var(--gold)" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="110" cy="110" r="5" fill="var(--text)"/>
+      <text id="needleText-${ctx.key}" x="110" y="132" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="600">${ctx.rec ? val : "--"} ${unit}</text>
+    </svg>`;
+  },
+  "Bar + line": (ctx) => `<svg width="100%" viewBox="0 0 95 140" style="aspect-ratio:0.68/1;display:block">${barSvgInner(ctx.feature.id, ctx.rec, ctx.key)}</svg>`,
+  "Wheel gauge + line": (ctx) => {
+    const range = CHANNEL_RANGE.steer;
+    const val = ctx.rec ? ctx.rec.metrics.steer.peak : 0;
+    const t = clampT(val, range[0], range[1]);
+    const rotate = (t * 180) - 90;
+    return `<svg width="100%" viewBox="0 0 160 140" style="aspect-ratio:1.14/1;display:block">
+      <g id="wheelgrp-${ctx.key}" transform="rotate(${rotate.toFixed(1)} 80 66)">
+        <circle cx="80" cy="66" r="48" fill="none" stroke="#889" stroke-width="8"/>
+        <line x1="80" y1="22" x2="80" y2="66" style="stroke:var(--accent)" stroke-width="8" stroke-linecap="round"/>
+      </g>
+      <circle cx="80" cy="66" r="8" style="fill:var(--gold)"/>
+      <text id="wheelText-${ctx.key}" x="80" y="132" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">${ctx.rec ? val : "--"} deg</text>
+    </svg>`;
+  },
+  "Target plot": (ctx) => {
+    const cx = 100, cy = 100, pxPerG = 30;
+    const lat = ctx.rec ? ctx.rec.series.latg : [];
+    const lon = ctx.rec ? ctx.rec.series.longg : [];
+    const points = lat.map((latv, i) => [cx + (lon[i] || 0) * pxPerG, cy - latv * pxPerG]);
+    const showTrace = !!traceOn[ctx.key];
+    const trail = showTrace
+      ? `<polyline points="${points.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ")}" fill="none" style="stroke:var(--accent)" stroke-width="1.6" stroke-linejoin="round" opacity="0.8"/>`
+      : points.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" style="fill:var(--accent)" opacity="0.6"/>`).join("");
+    let peakX = cx + 28, peakY = cy - 24;
+    if (ctx.rec) {
+      let peakMag = -1;
+      lat.forEach((latv, i) => {
+        const mag = Math.hypot(latv, lon[i] || 0);
+        if (mag > peakMag) { peakMag = mag; peakX = cx + (lon[i]||0)*pxPerG; peakY = cy - latv*pxPerG; }
+      });
+    }
+    // Kevin's 2026-12-02 follow-up: the rings had no numbers on them, so
+    // there was nothing to judge a plotted point's actual g-force
+    // against. Each ring is labeled with the real g value it represents
+    // (radius / pxPerG), and the 4 axis ends are labeled so it reads as
+    // lateral vs. longitudinal, not just an unlabeled crosshair.
+    const ringRadii = [25, 55, 85];
+    const ringLabels = ringRadii.map(r => `<text x="${cx + 3}" y="${(cy - r + 9).toFixed(1)}" font-size="8" fill="#8a919c">${(r / pxPerG).toFixed(2)}g</text>`).join("");
+    return `<div ${ctx.rec ? `onclick="seekTarget(event,'${ctx.key}')" style="cursor:crosshair"` : ""} title="${ctx.rec ? "Click a point to jump the map and telemetry there" : ""}">
+      <svg width="100%" viewBox="0 0 200 200" style="aspect-ratio:1/1;display:block">
+        <circle cx="${cx}" cy="${cy}" r="85" fill="none" stroke="#445" stroke-width="2"/>
+        <circle cx="${cx}" cy="${cy}" r="55" fill="none" stroke="#445" stroke-width="2"/>
+        <circle cx="${cx}" cy="${cy}" r="25" fill="none" stroke="#445" stroke-width="2"/>
+        <line x1="0" y1="${cy}" x2="200" y2="${cy}" stroke="#333" stroke-width="1"/><line x1="${cx}" y1="0" x2="${cx}" y2="200" stroke="#333" stroke-width="1"/>
+        ${ringLabels}
+        <text x="${cx + 3}" y="10" font-size="8" fill="#8a919c">+lat g</text>
+        <text x="${cx + 3}" y="195" font-size="8" fill="#8a919c">-lat g</text>
+        <text x="170" y="${cy - 4}" font-size="8" fill="#8a919c" text-anchor="end">+lon g</text>
+        <text x="30" y="${cy - 4}" font-size="8" fill="#8a919c">-lon g</text>
+        ${trail}
+        <circle cx="${peakX.toFixed(1)}" cy="${peakY.toFixed(1)}" r="7" style="fill:var(--gold)"/>
+        <circle id="ggdot-${ctx.key}" cx="${cx}" cy="${cy}" r="6" fill="#fff" style="mix-blend-mode:difference"/>
+      </svg>
+    </div>
+    ${ctx.rec ? `<label class="ctrl-label" style="margin-top:2px"><input type="checkbox" ${showTrace?"checked":""} onchange="toggleTrace('${ctx.key}')">Trace path</label>` : ""}`;
+  },
+  "Shock + tire diagram": (ctx) => `<svg width="100%" viewBox="0 0 160 140" style="aspect-ratio:1.14/1;display:block">${shockSvgInner(ctx.feature.id, ctx.rec, ctx.key)}</svg>`,
+  "Big number": (ctx) => {
+    // Kevin: this should count up live with playback/scrubbing, always
+    // starting at 0, not sit on the final value the whole time -- and
+    // distance in meters, since a mile ("0.11 mi") doesn't mean anything
+    // to look at, but everyone can picture a meter (close to a yard).
+    const isLap = ctx.feature.id === "laptime";
+    const unit = isLap ? "s" : "m";
+    const total = ctx.rec ? (isLap ? ctx.rec.lap_time_s : ctx.rec.distance_mi * 1609.34) : null;
+    const text = total != null ? `0.00/${total.toFixed(2)}` : "--";
+    return `<div style="display:flex;align-items:center;justify-content:center;height:150px">
+      <p style="color:var(--text);font-size:32px;font-weight:500;margin:0"><span id="bignum-${ctx.key}">${text}</span><span style="font-size:15px;color:var(--text-3)"> ${unit}</span></p>
+    </div>`;
+  }
+};
+
+function viewLogoHtml() {
+  return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:320px;height:100%">
+    <img src="wvu_logo.png" alt="WVU Flying WV" style="width:100%;height:100%;max-height:420px;object-fit:contain">
+    ${greetKevin ? `<p style="margin:6px 0 0;font-weight:600;color:var(--text)">Hi Kevin</p>` : ""}
+    <p class="muted" style="margin-top:14px">Choose track, driver, run, and feature to view data</p>
+  </div>`;
+}
+
+// Team-only login, added last per Kevin's 2026-12-02 notes ("icing on the
+// cake") -- one shared username, and a password that's any 6 digits
+// after "800" (mirrors a real WVU student 800-number, but doesn't have to
+// be one). Entering Kevin's own password specifically greets him by name
+// on the landing page right after logging in.
+//
+// Kevin asked (2026-12-02) to pull this gate out temporarily so the
+// whole team can look at the mockup without a password before he
+// presents; flipping LOGIN_ENABLED back to true is the only change
+// needed to restore it -- nothing else below this was touched. While
+// it's off, loggedIn starts true (so the site boots straight past the
+// login screen) and greetKevin stays false (so the landing page reads
+// the same for everyone on the team, not just Kevin).
+//
+// 2026-12-02 follow-up: re-enabling this (even with the real password
+// only present as a SHA-256 hash, never in plain text) still got the
+// publish blocked by Claude's own safety classifier -- it flags any
+// working password-gate on a page published with a public link,
+// hashed or not. Kevin asked if the check could be disguised to dodge
+// that flag; that's not something to do here, since it'd just be
+// working around the classifier's actual purpose rather than fixing a
+// false positive. Staying disabled on claude.ai until this is hosted
+// somewhere that isn't subject to that check -- the real login logic
+// below is untouched and ready to flip back on then.
+const LOGIN_ENABLED = false;
+let loggedIn = !LOGIN_ENABLED;
+let greetKevin = false;
+let loginError = false;
+const LOGIN_USER = "WVUFSAE2026";
+// Kevin's real password is pulled out of the published source while
+// LOGIN_ENABLED is off -- this file is on a public link, and the login
+// screen isn't reachable right now anyway, so there's no reason for the
+// real value (or even a hash of it) to sit here. Swap in the real
+// 800+6-digit password Kevin uses, hashed the way sha256Hex below
+// expects, before flipping LOGIN_ENABLED back to true.
+const KEVIN_PASSWORD_HASH = "0000000000000000000000000000000000000000000000000000000000000000";
+async function sha256Hex(text) {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function renderLogin() {
+  document.getElementById("shell").style.display = "none";
+  const el = document.getElementById("loginScreen");
+  el.innerHTML = `<div class="card" style="max-width:340px;margin:70px auto;text-align:center">
+    <img src="wvu_logo.png" alt="WVU Flying WV" style="width:120px;margin-bottom:10px">
+    <h2 style="margin-bottom:4px">WVU Formula SAE</h2>
+    <p class="muted" style="margin:0 0 16px">Team-only telemetry access</p>
+    <div class="field" style="text-align:left">
+      <label class="tiny" style="color:var(--text)">Username</label>
+      <input id="loginUser" type="text" autocomplete="username">
+    </div>
+    <div class="field" style="text-align:left">
+      <label class="tiny" style="color:var(--text)">Password</label>
+      <input id="loginPass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')attemptLogin()">
+    </div>
+    <button class="primary" style="width:100%;margin-top:6px" onclick="attemptLogin()">Log in</button>
+    ${loginError ? `<p class="tiny" style="color:#c0392b;margin-top:10px">Wrong username or password.</p>` : ""}
+  </div>`;
+}
+
+async function attemptLogin() {
+  const user = (document.getElementById("loginUser").value || "").trim();
+  const pass = (document.getElementById("loginPass").value || "").trim();
+  if (user === LOGIN_USER && /^800\d{6}$/.test(pass)) {
+    loggedIn = true;
+    greetKevin = (await sha256Hex(pass)) === KEVIN_PASSWORD_HASH;
+    loginError = false;
+    document.getElementById("loginScreen").innerHTML = "";
+    document.getElementById("shell").style.display = "";
+    applyLayout();
+    render();
+    renderTools();
+  } else {
+    loginError = true;
+    renderLogin();
+  }
+}
+
+// Wired up as the joke "Pitt" color-palette option -- selecting it logs
+// the user straight back out to the login screen. While LOGIN_ENABLED is
+// off there's no login screen to send anyone to, so the joke is just
+// disabled for now rather than stranding whoever picked "Pitt" behind a
+// password prompt nobody's supposed to need today.
+function performLogout() {
+  if (!LOGIN_ENABLED) return;
+  loggedIn = false;
+  greetKevin = false;
+  loginError = false;
+  renderLogin();
+}
+
+// Per-card hide toggles for the primary visual and the map, independent
+// of each other and of every other card. Toggling either just flips that
+// one wrapper's display -- no re-render, so nothing about the running
+// animation, the seek position, or the suggestions focus is disturbed.
+let hiddenPrimary = {};
+let hiddenMap = {};
+let hiddenTelemetry = {};
+let hiddenGraph = {};
+let graphExpanded = {}; // standalone card's graph: default half-width next to the map, expandable to the full main-view width
+function toggleHidePrimary(key) {
+  hiddenPrimary[key] = !hiddenPrimary[key];
+  const el = document.getElementById(`primarywrap-${key}`);
+  if (el) el.style.display = hiddenPrimary[key] ? "none" : "";
+}
+// Separate from toggleHidePrimary above because a susp-cell is a grid
+// item: setting display:none on it would pull it out of the 2x2 grid
+// and let a neighboring corner slide into its slot, which is exactly
+// the "RR should stay bottom-right" bug Kevin flagged. visibility:hidden
+// keeps the slot reserved and blank instead.
+function toggleHideSuspCorner(key) {
+  hiddenPrimary[key] = !hiddenPrimary[key];
+  const el = document.getElementById(`primarywrap-${key}`);
+  if (el) el.style.visibility = hiddenPrimary[key] ? "hidden" : "visible";
+}
+function toggleHideMap(key) {
+  hiddenMap[key] = !hiddenMap[key];
+  const el = document.getElementById(`mapwrap-${key}`);
+  if (el) el.style.display = hiddenMap[key] ? "none" : "";
+}
+function toggleHideTelemetry(key) {
+  hiddenTelemetry[key] = !hiddenTelemetry[key];
+  const el = document.getElementById(`telemetrywrap-${key}`);
+  if (el) el.style.display = hiddenTelemetry[key] ? "none" : "";
+}
+function toggleHideGraph(key) {
+  hiddenGraph[key] = !hiddenGraph[key];
+  const el = document.getElementById(`graphwrap-${key}`);
+  if (el) el.style.display = hiddenGraph[key] ? "none" : "";
+}
+// Kevin's 2026-12-02 follow-up: the standalone card's graph (gauge/bar/
+// wheel/shock views) sat squeezed into the same narrow column as the
+// primary visual -- about half the card's real width. Default stays
+// that way (so the primary + map row keeps its layout), but this lets
+// it stretch out to the full main-view width on demand.
+function toggleExpandGraph(key) {
+  graphExpanded[key] = !graphExpanded[key];
+  const el = document.getElementById(`graphwrap-${key}`);
+  if (el) el.style.maxWidth = graphExpanded[key] ? "100%" : "480px";
+  const btn = document.getElementById(`expandbtn-${key}`);
+  if (btn) btn.textContent = graphExpanded[key] ? "Collapse graph" : "Expand graph";
+}
+
+// showTelemetry is false for a card whose track/driver/run/lap was
+// already shown by an earlier card in this render -- that lap's
+// throttle/brake telemetry is the exact same real data either way, so
+// repeating the strip would just be noise. The map and primary visual
+// still render per card since those differ (map is lap-wide too, but
+// showing it on every card lines up visually with each card's own
+// primary chart right next to it).
+function featureCardHtml(state, key, showTelemetry) {
+  const feature = FEATURES.find(f => f.id === state.feature);
+  const lapPart = needsLapSplit(state.track) ? `, lap ${state.lap}` : "";
+  const rec = lapRecordFor(state);
+  const renderer = VIEW_RENDERERS[feature.view];
+  const primary = renderer ? renderer({ feature, rec, key, track: state.track }) : `<p class="muted">${feature.view}</p>`;
+  const playTitle = rec ? "Play / simulate this lap" : "No real data to play for this track yet";
+  const primaryLabel = PRIMARY_HIDE_LABEL[feature.view] || "feature";
+  const isFocused = key === focusedKey;
+  // Gauges and bars get their own line chart underneath, same as the
+  // telemetry strip's look, with its own hide toggle -- see miniChartHtml.
+  const hasGraph = ["Gauge + line", "Bar + line", "Wheel gauge + line", "Shock + tire diagram"].includes(feature.view);
+  const graphColor = feature.id === "brake_r" ? "var(--accent)" : "var(--gold)";
+  const graphSeriesId = feature.view === "Wheel gauge + line" ? "steer" : feature.id;
+  const graph = hasGraph
+    ? miniChartHtml([{ series: rec ? rec.series[graphSeriesId] : null, color: graphColor, label: `${feature.label}, this lap` }])
+    : "";
+  return `<div class="card" style="background:var(--bg-neutral);border:${isFocused ? "2px solid var(--accent)" : "none"};padding:${isFocused ? "7px" : "8px"};margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+        <p class="tiny" style="margin:0">${state.driver} &middot; run ${state.run}${lapPart} &middot; ${feature.label}${rec ? ` &middot; lap time ${rec.lap_time_s}s` : ""}</p>
+        <button id="playbtn-${key}" onclick="togglePlay('${key}')" title="${playTitle}" ${rec ? "" : "disabled"} style="background:#2a2f3a;border:none;color:#e8e8e8;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:11px;flex-shrink:0">&#9654;</button>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap">
+        <label class="ctrl-label"><input type="checkbox" ${hiddenPrimary[key]?"checked":""} onchange="toggleHidePrimary('${key}')">Hide ${primaryLabel}</label>
+        <label class="ctrl-label"><input type="checkbox" ${hiddenMap[key]?"checked":""} onchange="toggleHideMap('${key}')">Hide map</label>
+        ${showTelemetry ? `<label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[key]?"checked":""} onchange="toggleHideTelemetry('${key}')">Hide telemetry</label>` : ""}
+        ${hasGraph ? `<label class="ctrl-label"><input type="checkbox" ${hiddenGraph[key]?"checked":""} onchange="toggleHideGraph('${key}')">Hide graph</label>
+        <button id="expandbtn-${key}" onclick="toggleExpandGraph('${key}')" class="ctrl-label" style="border:1px solid var(--border);background:none;color:var(--text);cursor:pointer;border-radius:4px;padding:1px 8px">${graphExpanded[key] ? "Collapse graph" : "Expand graph"}</button>` : ""}
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-start">
+        <div id="primarywrap-${key}" style="flex:1;min-width:0;display:${hiddenPrimary[key]?"none":""}">
+          <div id="primary-${key}">${primary}</div>
+        </div>
+        <div id="mapwrap-${key}" style="flex:1.1;min-width:0;display:${hiddenMap[key]?"none":""}">${lapMapHtml(rec, key, state.track === "Oct 12 testing")}</div>
+      </div>
+      ${hasGraph ? `<div id="graphwrap-${key}" style="display:${hiddenGraph[key]?"none":"flex"};justify-content:center;max-width:${graphExpanded[key]?"100%":"480px"};margin:0 auto"><div style="flex:1">${graph}</div></div>` : ""}
+      ${showTelemetry
+        ? `<div id="telemetrywrap-${key}" style="display:${hiddenTelemetry[key]?"none":""}">${telemetryStripHtml(rec, key)}</div>`
+        : `<p class="tiny" style="color:var(--text-3);margin-top:6px">Telemetry shown above &mdash; same lap, same real throttle/brake data</p>`}
+      ${!rec ? `<p class="tiny" style="color:var(--gold);margin-top:6px">No real data wired for this track yet &mdash; showing placeholder shapes</p>` : ""}
+    </div>`;
+}
+
+function render() {
+  applyLayout();
+
+  const left = document.getElementById("leftRail");
+  if (leftCollapsed) {
+    left.innerHTML = `<div class="collapsed-rail"><button onclick="toggleLeft()" aria-label="Show selection">&raquo;</button></div>`;
+  } else {
+    let rows = comparisons.map((c,i) => {
+      if (expanded === i) {
+        return `<div class="comp-row expanded">
+          <div class="comp-row-head" onclick="collapseRow()" style="cursor:pointer"><span>${summaryOf(c)}</span><span class="remove" onclick="event.stopPropagation();removeComparison(${i})">&times;</span></div>
+          <div class="comp-fields">${fieldsHtml(c, i)}</div>
+        </div>`;
+      }
+      return `<div class="comp-row" onclick="expandRow(${i})">
+        <div class="comp-row-head"><span>${summaryOf(c)}</span><span class="remove" onclick="event.stopPropagation();removeComparison(${i})">&times;</span></div>
+      </div>`;
+    }).join("");
+
+    const newReady = sel.track && sel.driver && sel.run && (!needsLapSplit(sel.track) || sel.lap) && sel.feature;
+    const newIsDup = newReady && isDuplicate(sel);
+    const newBlock = expanded === "new"
+      ? `<div class="comp-fields" style="margin-top:${comparisons.length?"10px":"0"}">${fieldsHtml(sel, "new")}
+          <label class="ctrl-label" style="border-top:1px solid var(--border);padding-top:10px;font-size:13px;${newIsDup?"opacity:.5;cursor:not-allowed":""}">
+            <input type="checkbox" onchange="tryAddComparison(this)">Add comparison
+          </label>
+          ${dupWarning ? `<p class="tiny" style="color:var(--gold);margin:6px 0 0">Nothing's changed. Pick a different lap, run, driver, or feature first.</p>` : ""}
+        </div>`
+      : `<div class="comp-row" onclick="expandRow('new')" style="margin-top:${comparisons.length?"6px":"0"}"><span class="muted">+ Add another comparison</span></div>`;
+
+    left.innerHTML = `
+      <div class="rail-head"><span class="sect-label" style="margin:0">Selection</span><button onclick="toggleLeft()" aria-label="Hide selection">&laquo;</button></div>
+      ${rows}
+      ${newBlock}
+    `;
+  }
+
+  const main = document.getElementById("mainView");
+  const complete = expanded === "new"
+    ? sel.track && sel.driver && sel.run && (!needsLapSplit(sel.track) || sel.lap) && sel.feature
+    : true;
+  stopAllAnimations(); // cards are about to be replaced; any running loop would be updating detached elements
+  if (!complete && comparisons.length === 0) {
+    main.innerHTML = `<div class="empty">${viewLogoHtml()}</div>`;
+  } else {
+    // Same real lap means the same real recording, so two or more
+    // suspension corners added for that lap get folded into one combined
+    // STACK/SPREAD/2x2 card (suspComboCardHtml) instead of N separate
+    // cards -- see SUSP_CORNERS and suspLayoutFor.
+    const allItems = comparisons.map((c, i) => ({ state: c, cardKey: "c" + i }));
+    if (complete) allItems.push({ state: sel, cardKey: "new" });
+
+    const suspByLap = {};
+    const brakeByLap = {};
+    allItems.forEach(item => {
+      const lk = lapKeyOf(item.state);
+      if (SUSP_CORNERS[item.state.feature]) (suspByLap[lk] = suspByLap[lk] || []).push(item);
+      if (item.state.feature === "brake_f" || item.state.feature === "brake_r") (brakeByLap[lk] = brakeByLap[lk] || []).push(item);
+    });
+    const groupedCardKeys = new Set();
+    Object.values(suspByLap).forEach(group => {
+      if (group.length >= 2) group.forEach(i => groupedCardKeys.add(i.cardKey));
+    });
+    // Only group brake_f + brake_r once each is present exactly once for
+    // this lap -- Kevin's "arms next to each other" layout is specifically
+    // the front/rear pair, not a stack of repeated front or rear picks.
+    Object.values(brakeByLap).forEach(group => {
+      const ids = group.map(i => i.state.feature);
+      if (ids.includes("brake_f") && ids.includes("brake_r") && group.length === 2) group.forEach(i => groupedCardKeys.add(i.cardKey));
+    });
+
+    const seenLapKeys = new Set();
+    const seenSuspLapKeys = new Set();
+    const seenBrakeLapKeys = new Set();
+    const cards = allItems.map(item => {
+      const lk = lapKeyOf(item.state);
+      if (SUSP_CORNERS[item.state.feature] && groupedCardKeys.has(item.cardKey)) {
+        if (seenSuspLapKeys.has(lk)) return "";
+        seenSuspLapKeys.add(lk);
+        const group = suspByLap[lk];
+        const rec = lapRecordFor(group[0].state);
+        const show = !seenLapKeys.has(lk);
+        seenLapKeys.add(lk);
+        return suspComboCardHtml(group, rec, show);
+      }
+      if ((item.state.feature === "brake_f" || item.state.feature === "brake_r") && groupedCardKeys.has(item.cardKey)) {
+        if (seenBrakeLapKeys.has(lk)) return "";
+        seenBrakeLapKeys.add(lk);
+        const group = brakeByLap[lk];
+        const rec = lapRecordFor(group[0].state);
+        const show = !seenLapKeys.has(lk);
+        seenLapKeys.add(lk);
+        return brakeComboCardHtml(group, rec, show);
+      }
+      const show = !seenLapKeys.has(lk);
+      seenLapKeys.add(lk);
+      return featureCardHtml(item.state, item.cardKey, show);
+    });
+    main.innerHTML = `
+      <h3 style="margin-bottom:10px">Main View</h3>
+      ${cards.join("")}
+    `;
+  }
+
+  renderRight();
+}
+
+// Rebuilds only the right rail (Suggestions). Split out from render() so
+// cycling a stat, or switching which card is focused, never touches the
+// main view or its running animations/seek positions -- the bug where
+// moving a toggle in Suggestions reset the lap back to its start.
+function renderRight() {
+  const right = document.getElementById("rightRail");
+  if (rightCollapsed) {
+    right.innerHTML = `<div class="collapsed-rail"><button onclick="toggleRight()" aria-label="Show suggestions">&laquo;</button></div>`;
+    return;
+  }
+  const focusState = currentFocusState();
+  const realMetrics = focusState ? metricsFor(focusState) : null;
+  const metricsList = realMetrics || FALLBACK_METRICS;
+  const lk = focusState ? lapKeyOf(focusState) : null;
+  const lapPart = focusState && needsLapSplit(focusState.track) ? `, lap ${focusState.lap}` : "";
+  const focusLabel = focusState ? `${focusState.driver} &middot; run ${focusState.run}${lapPart}` : "";
+  right.innerHTML = `
+    <div class="rail-head"><span class="sect-label" style="margin:0">Suggestions</span><button onclick="toggleRight()" aria-label="Hide suggestions">&raquo;</button></div>
+    ${focusState ? `
+      <p class="sect-label">Data${realMetrics ? "" : ` <span style="color:var(--gold);text-transform:none">(placeholder, no data wired for this track yet)</span>`}</p>
+      <p class="tiny" style="margin:-4px 0 8px">${focusLabel}</p>
+      ${metricsList.map(m => dataRowHtml(m, lk)).join("")}
+      <p class="sect-label" style="margin-top:10px">Quick display</p>
+      <div class="showme">${QUICK_DISPLAY.map(s => `<div class="qd-tile" onclick="quickDisplay('${s.action}')">
+        <span class="qd-head">${s.svg} ${s.label}</span>
+        <span class="qd-desc">${s.desc}</span>
+        <span class="qd-desc" style="opacity:.8">Uses: ${s.data}</span>
+      </div>`).join("")}</div>
+    ` : `<p class="muted" style="font-size:12px">Available once a selection is made.</p>`}
+  `;
+}
+
+function setField(prefix, name, value) {
+  const target = prefix === "new" ? sel : comparisons[Number(prefix.slice(1))];
+  target[name] = value;
+  if (name === "feature" && "featureLabel" in target) {
+    target.featureLabel = FEATURES.find(f=>f.id===value)?.label || value;
+  }
+
+  // A held field is only cleared if the new upstream choice makes it
+  // flat out impossible (e.g. holding Run 5 then switching to a driver
+  // who only has 4 runs). Otherwise a held value survives, whatever else
+  // just changed. This runs every time, not just for held fields: an
+  // unheld field that happens to still be valid is also left alone.
+  const drivers = target.track ? Object.keys(DATA[target.track]) : [];
+  if (!drivers.includes(target.driver)) target.driver = "";
+
+  const runs = runOptionsFor(target.track, target.driver);
+  if (!runs.includes(target.run)) target.run = "";
+
+  if (needsLapSplit(target.track)) {
+    const laps = lapOptionsFor(target.track, target.driver, target.run);
+    if (!laps.includes(target.lap)) target.lap = "";
+  } else {
+    target.lap = "";
+  }
+
+  const featureStillValid = FEATURES.some(f => f.id === target.feature && f.available);
+  if (!featureStillValid) target.feature = "";
+
+  dupWarning = false;
+  render();
+}
+
+function tryAddComparison(checkbox) {
+  const ready = sel.track && sel.driver && sel.run && (!needsLapSplit(sel.track) || sel.lap) && sel.feature;
+  if (!ready) { checkbox.checked = false; return; }
+  if (isDuplicate(sel)) { checkbox.checked = false; dupWarning = true; render(); return; }
+  dupWarning = false;
+  comparisons.push({
+    track: sel.track, driver: sel.driver, run: sel.run, lap: sel.lap,
+    feature: sel.feature,
+    featureLabel: FEATURES.find(f=>f.id===sel.feature)?.label || sel.feature
+  });
+  if (!hold.track) sel.track = "";
+  if (!hold.driver) sel.driver = "";
+  if (!hold.run) sel.run = "";
+  if (!hold.lap) sel.lap = "";
+  if (!hold.feature) sel.feature = "";
+  pushHistory();
+  render();
+  renderTools();
+}
+
+function expandRow(i) { expanded = i; render(); }
+function collapseRow() { expanded = "new"; render(); }
+function removeComparison(i) {
+  comparisons.splice(i,1);
+  if (expanded === i) expanded = "new";
+  else if (typeof expanded === "number" && expanded > i) expanded -= 1;
+  pushHistory();
+  render();
+  renderTools();
+}
+function toggleLeft() { leftCollapsed = !leftCollapsed; render(); }
+function toggleRight() { rightCollapsed = !rightCollapsed; render(); }
+
+document.documentElement.setAttribute("data-theme", theme);
+rebuildOct12Data();
+// The real data load still happens in the background behind the login
+// screen, so it's ready the moment someone actually logs in -- only the
+// render calls are gated on loggedIn.
+if (loggedIn) { document.getElementById("shell").style.display = ""; render(); renderTools(); } else { renderLogin(); }
+pushHistory();
+
+// Real Oct 12 numbers, computed by scripts/export_site_data.py from the
+// actual standardized CSVs. Until this resolves, Oct 12's driver list is
+// empty rather than wrong, so the dropdown never offers a driver/run
+// combination that doesn't actually exist.
+fetch("oct12_site_data.json")
+  .then(r => r.json())
+  .then(d => { siteData = d; rebuildOct12Data(); if (loggedIn) render(); })
+  .catch(() => { /* data file missing; Oct 12 stays empty instead of showing fake runs */ });
+
+// Pitt's driver/run list (PITT_DATA) is already real -- filled in by
+// hand from the real file names, not from this fetch -- so this only
+// has to arrive before cards can show real metrics/IR/GPS for Pitt;
+// nothing about the Selection dropdowns depends on it loading.
+fetch("pitt_site_data.json")
+  .then(r => r.json())
+  .then(d => { pittSiteData = d; if (loggedIn) render(); })
+  .catch(() => { /* data file missing; Pitt cards stay on placeholder shapes */ });
+</script>
+
+</body></html>
