@@ -907,20 +907,35 @@ function toggleTools() { toolsCollapsed = !toolsCollapsed; renderTools(); applyL
 // When tools are hidden, its bar shrinks to just a caret lined up with the
 // selection column, and the main view and suggestions slide up to start
 // at the very top instead of waiting below a full width bar.
+// Below MOBILE_BREAKPOINT the three columns (selection, main view,
+// suggestions) don't fit side by side on a phone screen, so they stack
+// into one column instead: tools bar, then selection, then the main view
+// (the part people actually came to look at), then suggestions last.
+const MOBILE_BREAKPOINT = 860;
 function applyLayout() {
   const shell = document.getElementById("shell");
-  const leftW = leftCollapsed ? "40px" : "230px";
-  const rightW = rightCollapsed ? "40px" : "230px";
-  shell.style.gridTemplateColumns = `${leftW} 1fr ${rightW}`;
-  shell.style.gridTemplateRows = "auto 1fr";
-  shell.style.gridTemplateAreas = toolsCollapsed
-    ? `"tcap main right" "left main right"`
-    : `"tools tools tools" "left main right"`;
+  const mobile = window.innerWidth < MOBILE_BREAKPOINT;
+  if (mobile) {
+    shell.style.gridTemplateColumns = "1fr";
+    shell.style.gridTemplateRows = "auto auto auto auto";
+    shell.style.gridTemplateAreas = toolsCollapsed
+      ? `"tcap" "left" "main" "right"`
+      : `"tools" "left" "main" "right"`;
+  } else {
+    const leftW = leftCollapsed ? "40px" : "230px";
+    const rightW = rightCollapsed ? "40px" : "230px";
+    shell.style.gridTemplateColumns = `${leftW} 1fr ${rightW}`;
+    shell.style.gridTemplateRows = "auto 1fr";
+    shell.style.gridTemplateAreas = toolsCollapsed
+      ? `"tcap main right" "left main right"`
+      : `"tools tools tools" "left main right"`;
+  }
   document.getElementById("toolsBar").style.gridArea = toolsCollapsed ? "tcap" : "tools";
   document.getElementById("leftRail").style.gridArea = "left";
   document.getElementById("mainView").style.gridArea = "main";
   document.getElementById("rightRail").style.gridArea = "right";
 }
+window.addEventListener("resize", applyLayout);
 
 function matchesComparison(state, c) {
   return state.track === c.track && state.driver === c.driver && state.run === c.run
