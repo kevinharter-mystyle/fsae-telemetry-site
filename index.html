@@ -27,6 +27,13 @@
   --chip-bg:#262a2d; color-scheme: dark;
 }
 *{box-sizing:border-box}
+/* Dragging across a chart/map to scrub (startMapDrag, startTelemetryDrag)
+   drags the mouse the same way selecting text does, so without this the
+   browser was painting a blue text-selection highlight over whatever the
+   drag passed over. Text inputs/textareas/selects are left out so typing
+   and picking text in them still works normally. */
+body,svg,div,p,span,button,label{user-select:none}
+input,textarea,select,[contenteditable]{user-select:text}
 /* F1-broadcast-style pass (team feedback, 2026-12): a condensed bold
    sans-serif for headings/labels (how every F1 graphics package and
    timing screen sets its type) and a tabular monospace face for actual
