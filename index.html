@@ -773,6 +773,24 @@ let dupWarning = false;
 let theme = "light";
 let settingsOpen = false;
 let shareOpen = false;
+let teamOpen = false;
+
+// Per-department view of the Suggestions panel, from the team's
+// post-presentation feedback: everyone was scrolling past metrics that
+// didn't apply to their own subteam to find the few that did. Picking a
+// team here doesn't touch the main view or any lap data -- it only
+// reorders/filters what the Suggestions panel on the right leads with,
+// same real numbers either way.
+let activeTeam = "all";
+const SUBTEAMS = {
+  all: { label: "All (default)", metricIds: null, actions: null },
+  aero: { label: "Aero", metricIds: ["speed", "latg", "longg", "laptime"], actions: ["scatter", "map", "gauge"] },
+  powertrain: { label: "Powertrain", metricIds: ["rpm", "coolant", "lambda", "throttle", "speed"], actions: ["bar", "gauge", "line"] },
+  chassis: { label: "Chassis & brakes", metricIds: ["frontsusp", "rearsusp", "frontbrake", "rearbrake", "steer"], actions: ["susp", "line"] },
+  tires: { label: "Tires & data", metricIds: ["rrtemp", "rltemp", "speed", "laptime"], actions: ["heatmap", "ir", "map"] }
+};
+function setTeam(id) { activeTeam = id; teamOpen = false; renderRight(); renderTools(); }
+function toggleTeam() { teamOpen = !teamOpen; renderTools(); }
 
 function applyPalette(name) {
   if (name === "Pitt") { performLogout(); return; } // only a Pitt fan would want these colors -- straight to the login screen
@@ -828,18 +846,27 @@ function renderTools() {
         <input id="shareLinkInput" readonly value="${window.location.href}" style="flex:1;height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
         <button onclick="copyShareLink()">Copy link</button>
       </div>` : "";
+    const teamDropdown = teamOpen ? `<div style="display:flex;align-items:center;gap:8px;flex-basis:100%;margin-top:4px;padding-top:8px;border-top:1px solid var(--border);flex-wrap:wrap">
+        <label class="tiny" style="white-space:nowrap">Show suggestions for</label>
+        <select style="width:160px" onchange="setTeam(this.value)">
+          ${Object.entries(SUBTEAMS).map(([id, t]) => `<option value="${id}" ${id===activeTeam?"selected":""}>${t.label}</option>`).join("")}
+        </select>
+        <span class="tiny" style="color:var(--text-3)">Same real data either way -- just leads with what your subteam usually checks first</span>
+      </div>` : "";
     bar.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <span class="tiny" style="color:var(--text)">TOOLS</span>
       <button onclick="undo()" aria-label="Undo" title="Undo" ${undoDisabled?"disabled":""} style="width:32px;padding:0">&#8630;</button>
       <button onclick="redo()" aria-label="Redo" title="Redo" ${redoDisabled?"disabled":""} style="width:32px;padding:0">&#8631;</button>
       <button onclick="playAll()" title="Play every feature in the main view from the start of its lap, all in sync">Play all</button>
       <button onclick="syncLaps()" title="Sync every displayed feature to the most recently selected one's position in its lap">Sync laps</button>
+      <button onclick="toggleTeam()" aria-pressed="${teamOpen}" title="Change which metrics the Suggestions panel leads with">Team: ${SUBTEAMS[activeTeam].label}</button>
       <button onclick="toggleShare()" aria-pressed="${shareOpen}">Share link</button>
       <button onclick="toggleSettings()" aria-pressed="${settingsOpen}">Settings</button>
       <button onclick="resetAll()">Reset all</button>
       <button onclick="toggleTools()" aria-label="Hide tools" style="width:32px;padding:0;margin-left:auto">&#9650;</button>
       ${settingsPanel}
       ${shareDropdown}
+      ${teamDropdown}
     </div>`;
   }
 }
@@ -1919,18 +1946,33 @@ function renderRight() {
   }
   const focusState = currentFocusState();
   const realMetrics = focusState ? metricsFor(focusState) : null;
-  const metricsList = realMetrics || FALLBACK_METRICS;
+  let metricsList = realMetrics || FALLBACK_METRICS;
   const lk = focusState ? lapKeyOf(focusState) : null;
   const lapPart = focusState && needsLapSplit(focusState.track) ? `, lap ${focusState.lap}` : "";
   const focusLabel = focusState ? `${focusState.driver} &middot; run ${focusState.run}${lapPart}` : "";
+
+  // Team view: puts a subteam's own metrics first (same real numbers,
+  // just reordered, nothing hidden) and narrows Quick display down to
+  // the shortcuts that subteam actually reaches for. "All" leaves both
+  // exactly as they were before this feature existed.
+  const team = SUBTEAMS[activeTeam] || SUBTEAMS.all;
+  if (team.metricIds) {
+    const wanted = team.metricIds;
+    const picked = wanted.map(id => metricsList.find(m => m.id === id)).filter(Boolean);
+    const rest = metricsList.filter(m => !wanted.includes(m.id));
+    metricsList = [...picked, ...rest];
+  }
+  const quickDisplayList = team.actions ? QUICK_DISPLAY.filter(s => team.actions.includes(s.action)) : QUICK_DISPLAY;
+
   right.innerHTML = `
     <div class="rail-head"><span class="sect-label" style="margin:0">Suggestions</span><button onclick="toggleRight()" aria-label="Hide suggestions">&raquo;</button></div>
+    ${activeTeam !== "all" ? `<p class="tiny" style="margin:-2px 0 6px;color:var(--text-3)">Showing for: ${team.label}</p>` : ""}
     ${focusState ? `
       <p class="sect-label">Data${realMetrics ? "" : ` <span style="color:var(--gold);text-transform:none">(placeholder, no data wired for this track yet)</span>`}</p>
       <p class="tiny" style="margin:-4px 0 8px">${focusLabel}</p>
       ${metricsList.map(m => dataRowHtml(m, lk)).join("")}
       <p class="sect-label" style="margin-top:10px">Quick display</p>
-      <div class="showme">${QUICK_DISPLAY.map(s => `<div class="qd-tile" onclick="quickDisplay('${s.action}')">
+      <div class="showme">${quickDisplayList.map(s => `<div class="qd-tile" onclick="quickDisplay('${s.action}')">
         <span class="qd-head">${s.svg} ${s.label}</span>
         <span class="qd-desc">${s.desc}</span>
         <span class="qd-desc" style="opacity:.8">Uses: ${s.data}</span>
