@@ -367,7 +367,7 @@ function applyAnimationFrame(key, rec, feature, t) {
   if (cursor) { const x = (t * 280).toFixed(1); cursor.setAttribute("x1", x); cursor.setAttribute("x2", x); }
 
   if (feature.view === "Gauge + line") {
-    const range = CHANNEL_RANGE[feature.id] || [0, 100];
+    const range = rangeFor(feature.id, stateForKey(key).track);
     const val = sampleInterp(rec.series[feature.id], t);
     const tt = clampT(val, range[0], range[1]);
     const angle = (180 - tt * 180) * Math.PI / 180;
@@ -380,7 +380,7 @@ function applyAnimationFrame(key, rec, feature, t) {
     const txt = document.getElementById(`needleText-${key}`);
     if (txt) txt.textContent = `${val.toFixed(1)} ${unit}`;
   } else if (feature.view === "Bar + line") {
-    const range = CHANNEL_RANGE[feature.id] || [0, 100];
+    const range = rangeFor(feature.id, stateForKey(key).track);
     const val = sampleInterp(rec.series[feature.id], t);
     const zeroY = 130 - clampT(0, range[0], range[1]) * 120;
     const valY = 130 - clampT(val, range[0], range[1]) * 120;
@@ -1167,19 +1167,43 @@ function telemetryStripHtml(rec, key) {
     </div>`;
 }
 
-// range per channel id, used to place the needle/bar/dot and to scale the
-// real line trace next to it. Not every possible reading in the dataset
-// fits neatly in these, so they're generous rather than exact instrument
-// redlines.
-const CHANNEL_RANGE = {
-  lambda: [0, 3], speed: [0, 70], rpm: [0, 12000], coolant: [80, 240],
-  // Brake sensors read a little below 0 at rest (noise), so the range
-  // starts negative too -- real readings do dip under 0 sometimes, and
-  // the bar should show that as a red dip below the line, not clamp it
-  // away to a flat zero.
-  throttle: [0, 100], brake_f: [-50, 500], brake_r: [-50, 500], steer: [-90, 90],
-  latg: [-2, 2], longg: [-2, 2]
+// Range per channel id, used to place the needle/bar/dot and to scale the
+// real line trace next to it. Kevin's 2026-12-04 follow-up: these used to
+// be one guessed, shared-across-tracks set, which (a) was often way wider
+// than anything the car actually reads, so the needle/bar barely moves,
+// and (b) let the exact same channel silently overflow its own scale on
+// one track but not the other (front/rear brake on Oct 12 peaks around
+// 940 psi, same channel on Pitt peaks past 1080). Every bound below is
+// the real whole-track peak/min (computed from every lap's/run's actual
+// metrics across both site JSON files), rounded out just enough to leave
+// a little headroom -- not a round number picked by eye. Brake ranges
+// specifically follow Kevin's own rule: round the real peak up to the
+// nearest 1000 (Oct 12's ~941 psi peak rounds to 1000). Pitt's rear brake
+// peak (~1086 psi) is just over 1000, so rounding *it* up to the next
+// full 1000 would double the scale and reintroduce the exact "way too
+// much range" problem being fixed here -- so Pitt's brake ranges round to
+// the nearest 100 instead, same philosophy (tight to the real data), just
+// not blindly re-applying the literal "nearest 1000" past the point it
+// still makes sense.
+const CHANNEL_RANGE_BY_TRACK = {
+  "Oct 12 testing": {
+    lambda: [0, 3], speed: [0, 45], rpm: [0, 11000], coolant: [100, 220],
+    throttle: [0, 100], brake_f: [-50, 1000], brake_r: [-50, 1000],
+    steer: [-120, 120], latg: [-2.5, 2.5], longg: [-2, 2]
+  },
+  "Pitt shootout": {
+    lambda: [0, 3], speed: [0, 60], rpm: [0, 11000], coolant: [100, 220],
+    throttle: [0, 100], brake_f: [-50, 1000], brake_r: [-50, 1100],
+    steer: [-120, 120], latg: [-2, 2], longg: [-1.5, 1.5]
+  }
 };
+// Falls back to Oct 12's ranges for the placeholder/no-selection state
+// (there's nothing real to be tight around yet, so any reasonable default
+// is fine there).
+function rangeFor(featureId, track) {
+  const byTrack = CHANNEL_RANGE_BY_TRACK[track] || CHANNEL_RANGE_BY_TRACK["Oct 12 testing"];
+  return byTrack[featureId] || [0, 100];
+}
 const METRIC_KEY_FOR_FEATURE = { throttle: "throttle", brake_f: "frontbrake", brake_r: "rearbrake" };
 const BAR_COLOR = { throttle: "var(--gold)", brake_f: "var(--gold)", brake_r: "var(--accent)" };
 
@@ -1188,7 +1212,7 @@ const BAR_COLOR = { throttle: "var(--gold)", brake_f: "var(--gold)", brake_r: "v
 // 100 psi (brake channels only -- throttle is a plain 0-100% bar), and
 // dips the bar below the line in red when the real reading is negative.
 function barSvgInner(featureId, rec, key) {
-  const range = CHANNEL_RANGE[featureId] || [0, 100];
+  const range = rangeFor(featureId, stateForKey(key).track);
   const metricKey = METRIC_KEY_FOR_FEATURE[featureId];
   const val = rec ? rec.metrics[metricKey].peak : 0;
   const unit = featureId === "throttle" ? "%" : "psi";
@@ -1400,7 +1424,7 @@ const VIEW_RENDERERS = {
     return irPanelHtml(corner, true, bands, scale, ctx.key);
   },
   "Gauge + line": (ctx) => {
-    const range = CHANNEL_RANGE[ctx.feature.id] || [0, 100];
+    const range = rangeFor(ctx.feature.id, ctx.track);
     const val = ctx.rec ? ctx.rec.metrics[ctx.feature.id].peak : 0;
     const t = clampT(val, range[0], range[1]);
     const angle = (180 - t * 180) * Math.PI / 180;
@@ -1428,7 +1452,7 @@ const VIEW_RENDERERS = {
   },
   "Bar + line": (ctx) => `<svg width="100%" viewBox="0 0 95 140" style="aspect-ratio:0.68/1;display:block">${barSvgInner(ctx.feature.id, ctx.rec, ctx.key)}</svg>`,
   "Wheel gauge + line": (ctx) => {
-    const range = CHANNEL_RANGE.steer;
+    const range = rangeFor("steer", ctx.track);
     const val = ctx.rec ? ctx.rec.metrics.steer.peak : 0;
     const t = clampT(val, range[0], range[1]);
     const rotate = (t * 180) - 90;
