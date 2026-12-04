@@ -871,12 +871,12 @@ function renderTools() {
         <span class="tiny" style="color:var(--text-3)">Same real data either way -- just leads with what your subteam usually checks first</span>
       </div>` : "";
     const addDataDropdown = addDataOpen ? `<div style="display:flex;flex-direction:column;gap:6px;flex-basis:100%;margin-top:4px;padding-top:8px;border-top:1px solid var(--border)">
-        <span class="tiny" style="color:var(--text-3)">Opens a GitHub issue with your info pre-filled. Drag your raw Race Studio file into it there -- Kevin runs it through the pipeline and approves it before anything goes live on the site.</span>
+        <span class="tiny" style="color:var(--text-3)">Drop place for any spreadsheet or raw file from a session -- opens a GitHub issue with your info pre-filled so you can attach it there. It gets run through the pipeline and reviewed before anything goes live on the site.</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <input id="addDataName" placeholder="Your name" style="flex:1;min-width:120px;height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
           <input id="addDataSession" placeholder="Session / event (e.g. Jan 10 testing)" style="flex:1;min-width:180px;height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
         </div>
-        <input id="addDataNotes" placeholder="Anything Kevin should know (optional)" style="height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
+        <input id="addDataNotes" placeholder="Notes for whoever reviews this (optional)" style="height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
         <button onclick="submitDataRequest()" style="align-self:flex-start">Open submission on GitHub</button>
       </div>` : "";
     bar.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -886,7 +886,7 @@ function renderTools() {
       <button onclick="playAll()" title="Play every feature in the main view from the start of its lap, all in sync">Play all</button>
       <button onclick="syncLaps()" title="Sync every displayed feature to the most recently selected one's position in its lap">Sync laps</button>
       <button onclick="toggleTeam()" aria-pressed="${teamOpen}" title="Change which metrics the Suggestions panel leads with">Team: ${SUBTEAMS[activeTeam].label}</button>
-      <button onclick="toggleAddData()" aria-pressed="${addDataOpen}" title="Submit raw data from a Race Studio export for Kevin to add">Add data</button>
+      <button onclick="toggleAddData()" aria-pressed="${addDataOpen}" title="Drop in a spreadsheet or raw file from a session for review">Add data</button>
       <button onclick="toggleShare()" aria-pressed="${shareOpen}">Share link</button>
       <button onclick="toggleSettings()" aria-pressed="${settingsOpen}">Settings</button>
       <button onclick="resetAll()">Reset all</button>
@@ -912,9 +912,9 @@ function submitDataRequest() {
 Session/event: ${session}
 Notes: ${notes || "(none)"}
 
-To finish this submission: drag your raw Race Studio export file (.xrk) into this issue, right below this line, then submit the issue.
+To finish this submission: drag your file (spreadsheet, raw logger export, whatever it is) into this issue, right below this line, then submit the issue.
 
-Kevin: run it through the pipeline, check it looks right, then close this issue once it's live on the site. Nothing from here goes live until you do that.`;
+Reviewer: run it through the pipeline, check it looks right, then close this issue once it's live on the site. Nothing from here goes live until that happens.`;
   const url = `https://github.com/${DATA_REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
   window.open(url, "_blank");
   addDataOpen = false;
