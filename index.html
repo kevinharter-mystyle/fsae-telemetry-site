@@ -27,18 +27,33 @@
   --chip-bg:#262a2d; color-scheme: dark;
 }
 *{box-sizing:border-box}
-body{background:var(--bg);color:var(--text);font-family:"Times New Roman",Times,serif;padding-block:1rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-h1,h2,h3{font-family:"Times New Roman",Times,serif;font-weight:700;margin:0}
+/* F1-broadcast-style pass (team feedback, 2026-12): a condensed bold
+   sans-serif for headings/labels (how every F1 graphics package and
+   timing screen sets its type) and a tabular monospace face for actual
+   numbers (telemetry readouts never use a serif body font -- the point
+   is numbers lining up and being scannable at a glance), replacing the
+   old Times New Roman look. No external font load -- this is just the
+   OS's own condensed/mono system fonts, so it still works with no
+   network access. */
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;padding-block:1rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:"Arial Narrow","Segoe UI",Arial,sans-serif;font-weight:700;letter-spacing:.02em;margin:0}
+.sect-label{font-family:"Arial Narrow","Segoe UI",Arial,sans-serif;font-weight:700;letter-spacing:.08em}
+.telem-num{font-family:"Consolas","SF Mono","Cascadia Mono",monospace;font-variant-numeric:tabular-nums;font-weight:600}
 select,button,input[type=checkbox]{font:inherit}
 select{width:100%;height:32px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px}
 select:disabled{opacity:.5}
 button:disabled{opacity:.4;cursor:not-allowed}
 button:disabled:hover{background:var(--panel)}
-button{height:32px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 12px;cursor:pointer}
+button{height:32px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 12px;cursor:pointer;font-family:"Arial Narrow","Segoe UI",Arial,sans-serif;font-weight:600;letter-spacing:.02em}
 button:hover{background:var(--chip-bg)}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 label.row{display:flex;align-items:center;gap:6px}
-.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+/* Thin team-color stripe across the top of every card, the same idea as
+   an F1 team's livery accent on a timing-tower panel. Pure CSS (a
+   gradient background sliced to a 3px band), so it needs no extra
+   markup and recolors itself automatically with --accent whenever the
+   palette changes. */
+.card{background:linear-gradient(var(--accent),var(--accent)) top/100% 3px no-repeat, var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
 .muted{color:var(--text-2);font-size:13px}
 .tiny{color:var(--text-3);font-size:11px}
 /* Kevin's note: hide/hold checkboxes need to read white-box/black-edge in
@@ -746,7 +761,7 @@ function cycleStat(id, dir) {
 
 function dataRowHtml(m, lk) {
   if (m.single) {
-    return `<div class="termrow"><span class="muted">${m.name}</span><span>${m.peak} ${m.unit}</span></div>`;
+    return `<div class="termrow"><span class="muted">${m.name}</span><span class="telem-num">${m.peak} ${m.unit}</span></div>`;
   }
   const cycle = (lk && dataStat[lk] && dataStat[lk][m.id]) || 0;
   const stat = STAT_CYCLE[cycle];
@@ -756,7 +771,7 @@ function dataRowHtml(m, lk) {
       <button onclick="cycleStat('${m.id}',-1)" aria-label="Previous stat" style="width:20px;height:20px;padding:0;font-size:11px">&lsaquo;</button>
       ${STAT_LABEL[stat]} ${m.name}
     </span>
-    <span style="display:flex;align-items:center;gap:4px">
+    <span class="telem-num" style="display:flex;align-items:center;gap:4px">
       ${value} ${m.unit}
       <button onclick="cycleStat('${m.id}',1)" aria-label="Next stat" style="width:20px;height:20px;padding:0;font-size:11px">&rsaquo;</button>
     </span>
@@ -1084,16 +1099,23 @@ function mixRgbStr(a, b, t) {
   const mix = (x, y) => Math.round(x + (y - x) * t);
   return `rgb(${mix(ar, br)},${mix(ag, bg)},${mix(ab, bb)})`;
 }
+// Finds a value's real position between the two nearest stops in any
+// color scale and blends them, instead of snapping to the nearest fixed
+// step -- shared by the IR band colors and the general lap-map scale
+// below.
+function continuousScaleColor(value, lo, hi, stops) {
+  const t = Math.max(0, Math.min(1, (value - lo) / ((hi - lo) || 1)));
+  const pos = t * (stops.length - 1);
+  const i0 = Math.floor(pos);
+  const i1 = Math.min(i0 + 1, stops.length - 1);
+  return mixHex(stops[i0], stops[i1], pos - i0);
+}
 // Continuous version of bandColorFor: instead of snapping to the
 // nearest of the 16 swatch colors, finds the real position between the
 // two nearest swatches and blends them, so a value's color is exactly
 // where it falls on the scale, not rounded to a step.
 function continuousBandColor(value, lo, hi) {
-  const t = Math.max(0, Math.min(1, (value - lo) / ((hi - lo) || 1)));
-  const pos = t * (IR_BAND_COLORS.length - 1);
-  const i0 = Math.floor(pos);
-  const i1 = Math.min(i0 + 1, IR_BAND_COLORS.length - 1);
-  return mixHex(IR_BAND_COLORS[i0], IR_BAND_COLORS[i1], pos - i0);
+  return continuousScaleColor(value, lo, hi, IR_BAND_COLORS);
 }
 // Each band's background is a 3-stop gradient: its own color in the
 // middle, blended 50/50 toward each real in-range neighbor at the
@@ -1166,19 +1188,105 @@ function irPanelHtml(cornerLabel, hasData, bands, scale, key) {
 // flagged that this was drawing a straight line across Pitt's shape,
 // since Pitt is point to point (launch and finish are two different real
 // places on the ground), not an actual closed loop like Oct 12's lot.
-function lapMapHtml(rec, key, closedLoop) {
+// Low (green) to high (red) scale for coloring the lap map by whatever
+// feature is being viewed, per Kevin's 2026-12-04 call (green = low
+// value, red = high value, continuous across the whole scale).
+// Separate from the IR bands' black-to-white "hot" scale: that one
+// stays, since it's the documented tire-temperature convention; this is
+// the general one for everything else the map can be colored by. A
+// future version could let the driver/team pick a different continuous
+// ramp here (Kevin's ArcGIS comparison), but this is the one scale for
+// now.
+const MAP_COLOR_STOPS = ["#1a9641", "#a6d96a", "#ffffbf", "#fdae61", "#d7191c"];
+
+// Pulls the one real time series a feature needs to color the map with.
+// IR features are 16 separate band series (one per sensor position
+// across the tread); the map only needs one tire-temperature number per
+// moment, so this averages across all 16 bands at each sample -- a
+// single representative reading, not a fabricated one, since it is a
+// real average of this lap's own real sensors.
+function featureSeriesFor(rec, featureId) {
+  if (featureId === "rr_ir" || featureId === "rl_ir") {
+    const bands = rec.series[featureId === "rr_ir" ? "ir_rr" : "ir_lr"];
+    if (!bands || !bands.length) return null;
+    const n = bands[0].length;
+    const avg = [];
+    for (let i = 0; i < n; i++) {
+      let sum = 0, count = 0;
+      bands.forEach(b => { if (b[i] != null) { sum += b[i]; count++; } });
+      avg.push(count ? sum / count : null);
+    }
+    return avg;
+  }
+  return rec.series[featureId] || null;
+}
+
+// Real GPS path, each segment colored by this lap's own real reading of
+// whatever feature is focused at that point in the lap (not a flat
+// single-color line) -- same idea as coloring a GPS track by speed:
+// each stretch of the path is colored by what the car was actually
+// doing right there, using the same scale (rangeFor, or the IR day-wide
+// scale) the rest of this view already uses for that feature, so the
+// map's colors mean the same thing as the gauge/bar next to it.
+function lapMapHtml(rec, key, closedLoop, featureId, track) {
   const dot = rec ? rec.gps_path[0] : [50, 8];
-  const path = rec
-    ? `M${rec.gps_path.map(p => p.join(",")).join(" L")}${closedLoop ? " Z" : ""}`
-    : `M50 8 C72 8 86 25 80 45 C76 60 60 58 62 72 C70 88 50 96 32 88 C16 80 12 55 22 38 C14 28 16 14 32 10 C38 8 44 6 50 8 Z`;
-  return `<div ${rec ? `onpointerdown="startMapDrag(event,'${key}')" style="cursor:crosshair"` : ""} title="${rec ? "Click or drag the dot (or anywhere on the track) to scrub" : ""}">
+  if (!rec) {
+    const path = `M50 8 C72 8 86 25 80 45 C76 60 60 58 62 72 C70 88 50 96 32 88 C16 80 12 55 22 38 C14 28 16 14 32 10 C38 8 44 6 50 8 Z`;
+    return `<div>
+        <svg width="100%" viewBox="0 0 100 100" style="aspect-ratio:1/1;display:block">
+          <path d="${path}" fill="none" style="stroke:var(--accent)" stroke-width="3" stroke-linejoin="round"/>
+          <circle id="dot-${key}" cx="${dot[0]}" cy="${dot[1]}" r="5" fill="#fff" style="mix-blend-mode:difference"/>
+        </svg>
+      </div>
+      <p class="tiny" style="text-align:center;color:#777;margin-top:-4px">lap map (schematic, no GPS data)</p>`;
+  }
+
+  const isIR = featureId === "rr_ir" || featureId === "rl_ir";
+  const series = featureId ? featureSeriesFor(rec, featureId) : null;
+  let segmentsSvg;
+  if (series && series.length) {
+    let lo, hi;
+    if (isIR) {
+      const scaleSource = track === "Pitt shootout" ? pittSiteData : siteData;
+      const scale = scaleSource && scaleSource.day_scale[featureId === "rr_ir" ? "RR" : "LR"];
+      [lo, hi] = scale || [80, 220];
+    } else {
+      [lo, hi] = rangeFor(featureId, track);
+    }
+    const colorAt = (t) => {
+      const v = sampleInterp(series, t);
+      const color = isIR ? bandColorFor(v, lo, hi) : continuousScaleColor(v, lo, hi, MAP_COLOR_STOPS);
+      // bandColorFor can return the diagonal-stripe pattern for a
+      // below-range reading, which isn't a valid SVG stroke color --
+      // the solid color behind that pattern is a fine stand-in for a
+      // single thin map line.
+      return color.startsWith("repeating") ? IR_UNDER_COLOR : color;
+    };
+    const n = rec.gps_path.length;
+    const segs = [];
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = rec.gps_path[i], p1 = rec.gps_path[i + 1];
+      const avgT = (i + 0.5) / (n - 1);
+      segs.push(`<line x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}" stroke="${colorAt(avgT)}" stroke-width="3" stroke-linecap="round"/>`);
+    }
+    if (closedLoop) {
+      const p0 = rec.gps_path[n - 1], p1 = rec.gps_path[0];
+      segs.push(`<line x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}" stroke="${colorAt(1)}" stroke-width="3" stroke-linecap="round"/>`);
+    }
+    segmentsSvg = segs.join("");
+  } else {
+    const path = `M${rec.gps_path.map(p => p.join(",")).join(" L")}${closedLoop ? " Z" : ""}`;
+    segmentsSvg = `<path d="${path}" fill="none" style="stroke:var(--accent)" stroke-width="3" stroke-linejoin="round"/>`;
+  }
+
+  return `<div onpointerdown="startMapDrag(event,'${key}')" style="cursor:crosshair" title="Click or drag the dot (or anywhere on the track) to scrub">
       <svg width="100%" viewBox="0 0 100 100" style="aspect-ratio:1/1;display:block">
-        <path d="${path}" fill="none" style="stroke:var(--accent)" stroke-width="3" stroke-linejoin="round"/>
+        ${segmentsSvg}
         <circle id="dot-${key}" cx="${dot[0]}" cy="${dot[1]}" r="5" fill="#fff" style="mix-blend-mode:difference"/>
       </svg>
     </div>
-    <p class="tiny" style="text-align:center;color:#777;margin-top:-4px">${rec ? "lap map, real GPS" : "lap map (schematic, no GPS data)"}</p>
-    ${rec ? `<p id="seekInfo-${key}" class="tiny" style="text-align:center;color:var(--accent);margin-top:2px">click track to scrub</p>` : ""}`;
+    <p class="tiny" style="text-align:center;color:#777;margin-top:-4px">lap map, real GPS${series && series.length ? ", colored by this lap's real data" : ""}</p>
+    <p id="seekInfo-${key}" class="tiny" style="text-align:center;color:var(--accent);margin-top:2px">click track to scrub</p>`;
 }
 
 // Real throttle/brake time series for the lap when there's a record,
@@ -1286,16 +1394,30 @@ function telemetryStripHtml(rec, key) {
 // the nearest 100 instead, same philosophy (tight to the real data), just
 // not blindly re-applying the literal "nearest 1000" past the point it
 // still makes sense.
+// 2026-12-04, second pass: this same rule applies hardest to the actual
+// dial gauges (lambda, speed, rpm, coolant, steer's wheel) -- Kevin's own
+// example is his Tacoma's tach, which only needs to show up to the
+// 8000-8500 rpm redline, not 0-15000 with the needle barely leaving the
+// peg. coolant and lambda especially had a lot of dead space on both
+// ends before (lambda ran 0-3 when the real car never reads below 0.65
+// or above 2.55); those two, plus speed's top end and steer's lock,
+// are tightened here to the real recorded min/max with a small margin,
+// not a round number. throttle is left at the full 0-100: those two
+// ends are real, meaningful endpoints (fully off/fully on throttle),
+// not padding, so there's nothing to tighten there. rpm's floor of 0 is
+// the same case -- the engine really does read near 0 at idle/neutral,
+// so 0 isn't dead space either, and its real peak (~10800) already sits
+// close under the existing 11000 ceiling, so rpm is unchanged.
 const CHANNEL_RANGE_BY_TRACK = {
   "Oct 12 testing": {
-    lambda: [0, 3], speed: [0, 45], rpm: [0, 11000], coolant: [100, 220],
+    lambda: [0.5, 2.7], speed: [0, 42], rpm: [0, 11000], coolant: [120, 205],
     throttle: [0, 100], brake_f: [-50, 1000], brake_r: [-50, 1000],
-    steer: [-120, 120], latg: [-2.5, 2.5], longg: [-2, 2]
+    steer: [-118, 118], latg: [-2.5, 2.5], longg: [-2, 2]
   },
   "Pitt shootout": {
-    lambda: [0, 3], speed: [0, 60], rpm: [0, 11000], coolant: [100, 220],
+    lambda: [0.5, 2.7], speed: [0, 58], rpm: [0, 11000], coolant: [135, 210],
     throttle: [0, 100], brake_f: [-50, 1000], brake_r: [-50, 1100],
-    steer: [-120, 120], latg: [-2, 2], longg: [-1.5, 1.5]
+    steer: [-112, 112], latg: [-2, 2], longg: [-1.5, 1.5]
   }
 };
 // Falls back to Oct 12's ranges for the placeholder/no-selection state
@@ -1445,7 +1567,7 @@ function suspComboCardHtml(items, rec, showTelemetry) {
       </div>
       <div style="display:flex;gap:6px;align-items:flex-start">
         <div style="flex:1.3;min-width:0;max-width:260px">${figures}</div>
-        <div id="mapwrap-${groupKey}" style="flex:1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing")}</div>
+        <div id="mapwrap-${groupKey}" style="flex:1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing", first.feature, first.track)}</div>
       </div>
       <div id="graphwrap-${groupKey}" style="display:${hiddenGraph[groupKey] ? "none" : ""}">${graph}</div>
       ${showTelemetry
@@ -1488,7 +1610,7 @@ function brakeComboCardHtml(items, rec, showTelemetry) {
       </div>
       <div style="display:flex;gap:8px;align-items:flex-start">
         <div style="flex:1;min-width:0;display:flex;gap:8px;justify-content:center">${bars}</div>
-        <div id="mapwrap-${groupKey}" style="flex:1.1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing")}</div>
+        <div id="mapwrap-${groupKey}" style="flex:1.1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing", first.feature, first.track)}</div>
       </div>
       <div id="graphwrap-${groupKey}" style="display:${hiddenGraph[groupKey] ? "none" : ""}">${graph}</div>
       ${showTelemetry
@@ -1619,7 +1741,7 @@ const VIEW_RENDERERS = {
     const total = ctx.rec ? (isLap ? ctx.rec.lap_time_s : ctx.rec.distance_mi * 1609.34) : null;
     const text = total != null ? `0.00/${total.toFixed(2)}` : "--";
     return `<div style="display:flex;align-items:center;justify-content:center;height:150px">
-      <p style="color:var(--text);font-size:32px;font-weight:500;margin:0"><span id="bignum-${ctx.key}">${text}</span><span style="font-size:15px;color:var(--text-3)"> ${unit}</span></p>
+      <p class="telem-num" style="color:var(--text);font-size:32px;margin:0"><span id="bignum-${ctx.key}">${text}</span><span style="font-size:15px;color:var(--text-3)"> ${unit}</span></p>
     </div>`;
   }
 };
@@ -1817,7 +1939,7 @@ function featureCardHtml(state, key, showTelemetry) {
         <div id="primarywrap-${key}" style="flex:1;min-width:0;display:${hiddenPrimary[key]?"none":""}">
           <div id="primary-${key}">${primary}</div>
         </div>
-        <div id="mapwrap-${key}" style="flex:1.1;min-width:0;display:${hiddenMap[key]?"none":""}">${lapMapHtml(rec, key, state.track === "Oct 12 testing")}</div>
+        <div id="mapwrap-${key}" style="flex:1.1;min-width:0;display:${hiddenMap[key]?"none":""}">${lapMapHtml(rec, key, state.track === "Oct 12 testing", state.feature, state.track)}</div>
       </div>
       ${hasGraph ? `<div id="graphwrap-${key}" style="display:${hiddenGraph[key]?"none":"flex"};justify-content:center;max-width:${graphExpanded[key]?"100%":"480px"};margin:0 auto"><div style="flex:1">${graph}</div></div>` : ""}
       ${showTelemetry
