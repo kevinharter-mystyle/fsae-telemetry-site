@@ -427,15 +427,15 @@ function applyAnimationFrame(key, rec, feature, t) {
       const scale = scaleSource && scaleSource.day_scale[sideKey.toUpperCase()];
       const [lo, hi] = scale || [80, 220];
       if (bandSeries) {
-        bandSeries.forEach((series, i) => {
-          // null means this band genuinely has no sensor logged for this
-          // car/day (Pitt's RR corner is missing T13/T14 on every file --
-          // see export_pitt_site_data.py) -- leave its placeholder tile
-          // alone rather than animating a value that was never real.
-          if (!series) return;
-          const val = sampleInterp(series, t);
+        // Every band's value at this instant is needed before any band's
+        // background is set, since each band's gradient blends toward its
+        // neighbors' values (see bandBackgroundFor) -- a single pass would
+        // blend some bands against the previous frame's neighbor colors.
+        const vals = bandSeries.map(series => series ? sampleInterp(series, t) : null);
+        vals.forEach((val, i) => {
+          if (val === null) return;
           const el = document.getElementById(`irband-${key}-${i}`);
-          if (el) { el.style.background = bandColorFor(val, lo, hi); el.title = `${val.toFixed(1)} F`; }
+          if (el) { el.style.background = bandBackgroundFor(vals, i, lo, hi); el.title = `${val.toFixed(1)} F`; }
         });
       }
     }
@@ -1030,6 +1030,65 @@ function bandColorFor(value, lo, hi) {
   return IR_BAND_COLORS[Math.round(t * (IR_BAND_COLORS.length - 1))];
 }
 
+// Real spatial interpolation across the tire surface, not 16 flat
+// swatches: each IR band is a real sensor at a fixed physical position
+// across the tread (band 1 nearest one sidewall, band 16 nearest the
+// other), so the true temperature between two sensors is better
+// estimated as a smooth gradient between their two readings than as a
+// hard edge. This mixes each band's own color into its neighbors' at
+// the shared edge (a simple linear interpolation between sample points,
+// the same idea used to interpolate a point on a line between two real
+// GPS fixes), instead of rounding every value to the nearest of 16
+// fixed color steps.
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function mixHex(hexA, hexB, t) {
+  const [ar, ag, ab] = hexToRgb(hexA);
+  const [br, bg, bb] = hexToRgb(hexB);
+  const mix = (a, b) => Math.round(a + (b - a) * t);
+  return `rgb(${mix(ar, br)},${mix(ag, bg)},${mix(ab, bb)})`;
+}
+function mixRgbStr(a, b, t) {
+  const parseAny = (s) => s.startsWith("#") ? hexToRgb(s) : s.match(/\d+/g).map(Number);
+  const [ar, ag, ab] = parseAny(a);
+  const [br, bg, bb] = parseAny(b);
+  const mix = (x, y) => Math.round(x + (y - x) * t);
+  return `rgb(${mix(ar, br)},${mix(ag, bg)},${mix(ab, bb)})`;
+}
+// Continuous version of bandColorFor: instead of snapping to the
+// nearest of the 16 swatch colors, finds the real position between the
+// two nearest swatches and blends them, so a value's color is exactly
+// where it falls on the scale, not rounded to a step.
+function continuousBandColor(value, lo, hi) {
+  const t = Math.max(0, Math.min(1, (value - lo) / ((hi - lo) || 1)));
+  const pos = t * (IR_BAND_COLORS.length - 1);
+  const i0 = Math.floor(pos);
+  const i1 = Math.min(i0 + 1, IR_BAND_COLORS.length - 1);
+  return mixHex(IR_BAND_COLORS[i0], IR_BAND_COLORS[i1], pos - i0);
+}
+// Each band's background is a 3-stop gradient: its own color in the
+// middle, blended 50/50 toward each real in-range neighbor at the
+// shared edges. A null neighbor (no sensor) or an out-of-range neighbor
+// (flagged solid/patterned on purpose, see bandColorFor) is not blended
+// into, so the flagged tiles stay visually distinct instead of bleeding
+// their warning color into a real reading next to them.
+function bandBackgroundFor(values, i, lo, hi) {
+  const v = values[i];
+  if (v === null || v === undefined) return "#2a2a2a";
+  if (v > hi) return IR_OVER_COLOR;
+  if (v < lo) return IR_UNDER_PATTERN;
+  const center = continuousBandColor(v, lo, hi);
+  const left = values[i - 1];
+  const right = values[i + 1];
+  const leftOk = left !== null && left !== undefined && left >= lo && left <= hi;
+  const rightOk = right !== null && right !== undefined && right >= lo && right <= hi;
+  const leftEdge = leftOk ? mixRgbStr(continuousBandColor(left, lo, hi), center, 0.5) : center;
+  const rightEdge = rightOk ? mixRgbStr(center, continuousBandColor(right, lo, hi), 0.5) : center;
+  return `linear-gradient(to right, ${leftEdge}, ${center} 50%, ${rightEdge})`;
+}
+
 // cornerLabel/hasData as before. bands is this lap's real 16 band temps
 // (mean over the lap, one still-frame snapshot) and scale is the real
 // [1st pct, 99th pct] for that side, both from oct12_site_data.json --
@@ -1054,7 +1113,7 @@ function irPanelHtml(cornerLabel, hasData, bands, scale, key) {
     if (v === null) {
       return `<div id="irband-${key}-${i}" style="flex:1;height:100%;background:#2a2a2a;display:flex;align-items:center;justify-content:center" title="No sensor logged for this band"><span style="font-size:7px;color:#777">N/A</span></div>`;
     }
-    const bg = bandColorFor(v, lo, hi);
+    const bg = bandBackgroundFor(bands, i, lo, hi);
     return `<div id="irband-${key}-${i}" style="flex:1;height:100%;background:${bg}" title="${v.toFixed(1)} F"></div>`;
   }).join("");
   return `<div style="background:#111;height:110px;position:relative;display:flex">
