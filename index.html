@@ -1720,7 +1720,7 @@ function suspCellHtml(featureId, rec, cardKey) {
 // lookup already finds every other card (including the other corners)
 // on this same real lap and animates each by its own real cardKey, so no
 // separate synthetic key is needed here.
-function suspComboCardHtml(items, rec, showTelemetry) {
+function suspComboCardHtml(items, rec) {
   const groupKey = items[0].cardKey;
   const cellFor = (fid) => {
     const item = items.find(i => i.state.feature === fid);
@@ -1751,7 +1751,7 @@ function suspComboCardHtml(items, rec, showTelemetry) {
       <div style="display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap">
         ${hideBoxes}
         <label class="ctrl-label"><input type="checkbox" ${hiddenMap[groupKey] ? "checked" : ""} onchange="toggleHideMap('${groupKey}')">Hide map</label>
-        ${showTelemetry ? `<label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[groupKey] ? "checked" : ""} onchange="toggleHideTelemetry('${groupKey}')">Hide telemetry</label>` : ""}
+        <label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[groupKey] ? "checked" : ""} onchange="toggleHideTelemetry('${groupKey}')">Hide telemetry</label>
         <label class="ctrl-label"><input type="checkbox" ${hiddenGraph[groupKey] ? "checked" : ""} onchange="toggleHideGraph('${groupKey}')">Hide graph</label>
         ${rec ? sectorSelectHtml(groupKey) : ""}
       </div>
@@ -1760,9 +1760,7 @@ function suspComboCardHtml(items, rec, showTelemetry) {
         <div id="mapwrap-${groupKey}" style="flex:1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing", first.feature, first.track)}</div>
       </div>
       <div id="graphwrap-${groupKey}" style="display:${hiddenGraph[groupKey] ? "none" : ""}">${graph}</div>
-      ${showTelemetry
-        ? `<div id="telemetrywrap-${groupKey}" style="display:${hiddenTelemetry[groupKey] ? "none" : ""}">${telemetryStripHtml(rec, groupKey)}</div>`
-        : `<p class="tiny" style="color:var(--text-3);margin-top:6px">Telemetry shown above &mdash; same lap, same real throttle/brake data</p>`}
+      <div id="telemetrywrap-${groupKey}" style="display:${hiddenTelemetry[groupKey] ? "none" : ""}">${telemetryStripHtml(rec, groupKey)}</div>
       ${!rec ? `<p class="tiny" style="color:var(--gold);margin-top:6px">No real data wired for this track yet &mdash; showing placeholder shapes</p>` : ""}
     </div>`;
 }
@@ -1771,7 +1769,7 @@ function suspComboCardHtml(items, rec, showTelemetry) {
 // right next to each other (not two separate cards) with one shared line
 // chart underneath in the front/rear colors, same idea as the suspension
 // combo above but simpler since there's no STACK/SPREAD choice to make.
-function brakeComboCardHtml(items, rec, showTelemetry) {
+function brakeComboCardHtml(items, rec) {
   const groupKey = items[0].cardKey;
   const front = items.find(i => i.state.feature === "brake_f");
   const rear = items.find(i => i.state.feature === "brake_r");
@@ -1795,7 +1793,7 @@ function brakeComboCardHtml(items, rec, showTelemetry) {
       <div style="display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap">
         ${hideBoxes}
         <label class="ctrl-label"><input type="checkbox" ${hiddenMap[groupKey] ? "checked" : ""} onchange="toggleHideMap('${groupKey}')">Hide map</label>
-        ${showTelemetry ? `<label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[groupKey] ? "checked" : ""} onchange="toggleHideTelemetry('${groupKey}')">Hide telemetry</label>` : ""}
+        <label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[groupKey] ? "checked" : ""} onchange="toggleHideTelemetry('${groupKey}')">Hide telemetry</label>
         <label class="ctrl-label"><input type="checkbox" ${hiddenGraph[groupKey] ? "checked" : ""} onchange="toggleHideGraph('${groupKey}')">Hide graph</label>
         ${rec ? sectorSelectHtml(groupKey) : ""}
       </div>
@@ -1804,9 +1802,7 @@ function brakeComboCardHtml(items, rec, showTelemetry) {
         <div id="mapwrap-${groupKey}" style="flex:1.1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing", first.feature, first.track)}</div>
       </div>
       <div id="graphwrap-${groupKey}" style="display:${hiddenGraph[groupKey] ? "none" : ""}">${graph}</div>
-      ${showTelemetry
-        ? `<div id="telemetrywrap-${groupKey}" style="display:${hiddenTelemetry[groupKey] ? "none" : ""}">${telemetryStripHtml(rec, groupKey)}</div>`
-        : `<p class="tiny" style="color:var(--text-3);margin-top:6px">Telemetry shown above &mdash; same lap, same real throttle/brake data</p>`}
+      <div id="telemetrywrap-${groupKey}" style="display:${hiddenTelemetry[groupKey] ? "none" : ""}">${telemetryStripHtml(rec, groupKey)}</div>
       ${!rec ? `<p class="tiny" style="color:var(--gold);margin-top:6px">No real data wired for this track yet &mdash; showing placeholder shapes</p>` : ""}
     </div>`;
 }
@@ -2199,14 +2195,11 @@ function toggleExpandGraph(key) {
   if (btn) btn.textContent = graphExpanded[key] ? "Collapse graph" : "Expand graph";
 }
 
-// showTelemetry is false for a card whose track/driver/run/lap was
-// already shown by an earlier card in this render -- that lap's
-// throttle/brake telemetry is the exact same real data either way, so
-// repeating the strip would just be noise. The map and primary visual
-// still render per card since those differ (map is lap-wide too, but
-// showing it on every card lines up visually with each card's own
-// primary chart right next to it).
-function featureCardHtml(state, key, showTelemetry) {
+// Every feature panel gets its own telemetry strip, even when two panels
+// happen to be showing the same real lap (Kevin's 2026-12-04 call -- he
+// wants telemetry on every panel, not just the first one, even though the
+// underlying throttle/brake data is identical either way).
+function featureCardHtml(state, key) {
   const feature = FEATURES.find(f => f.id === state.feature);
   const lapPart = needsLapSplit(state.track) ? `, lap ${state.lap}` : "";
   const rec = lapRecordFor(state);
@@ -2231,7 +2224,7 @@ function featureCardHtml(state, key, showTelemetry) {
       <div style="display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap">
         <label class="ctrl-label"><input type="checkbox" ${hiddenPrimary[key]?"checked":""} onchange="toggleHidePrimary('${key}')">Hide ${primaryLabel}</label>
         <label class="ctrl-label"><input type="checkbox" ${hiddenMap[key]?"checked":""} onchange="toggleHideMap('${key}')">Hide map</label>
-        ${showTelemetry ? `<label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[key]?"checked":""} onchange="toggleHideTelemetry('${key}')">Hide telemetry</label>` : ""}
+        <label class="ctrl-label"><input type="checkbox" ${hiddenTelemetry[key]?"checked":""} onchange="toggleHideTelemetry('${key}')">Hide telemetry</label>
         ${hasGraph ? `<label class="ctrl-label"><input type="checkbox" ${hiddenGraph[key]?"checked":""} onchange="toggleHideGraph('${key}')">Hide graph</label>
         <button id="expandbtn-${key}" onclick="toggleExpandGraph('${key}')" class="ctrl-label" style="border:1px solid var(--border);background:none;color:var(--text);cursor:pointer;border-radius:4px;padding:1px 8px">${graphExpanded[key] ? "Collapse graph" : "Expand graph"}</button>` : ""}
         ${rec ? sectorSelectHtml(key) : ""}
@@ -2243,9 +2236,7 @@ function featureCardHtml(state, key, showTelemetry) {
         <div id="mapwrap-${key}" style="flex:1.1;min-width:0;display:${hiddenMap[key]?"none":""}">${lapMapHtml(rec, key, state.track === "Oct 12 testing", state.feature, state.track)}</div>
       </div>
       ${hasGraph ? `<div id="graphwrap-${key}" style="display:${hiddenGraph[key]?"none":"flex"};justify-content:center;max-width:${graphExpanded[key]?"100%":"480px"};margin:0 auto"><div style="flex:1">${graph}</div></div>` : ""}
-      ${showTelemetry
-        ? `<div id="telemetrywrap-${key}" style="display:${hiddenTelemetry[key]?"none":""}">${telemetryStripHtml(rec, key)}</div>`
-        : `<p class="tiny" style="color:var(--text-3);margin-top:6px">Telemetry shown above &mdash; same lap, same real throttle/brake data</p>`}
+      <div id="telemetrywrap-${key}" style="display:${hiddenTelemetry[key]?"none":""}">${telemetryStripHtml(rec, key)}</div>
       ${!rec ? `<p class="tiny" style="color:var(--gold);margin-top:6px">No real data wired for this track yet &mdash; showing placeholder shapes</p>` : ""}
     </div>`;
 }
@@ -2346,7 +2337,6 @@ function render() {
       if (group.length >= 2 && distinctLaps.size >= 2) group.forEach(i => compareCardKeys.add(i.cardKey));
     });
 
-    const seenLapKeys = new Set();
     const seenSuspLapKeys = new Set();
     const seenBrakeLapKeys = new Set();
     const seenCompareFeatures = new Set();
@@ -2357,18 +2347,14 @@ function render() {
         seenSuspLapKeys.add(lk);
         const group = suspByLap[lk];
         const rec = lapRecordFor(group[0].state);
-        const show = !seenLapKeys.has(lk);
-        seenLapKeys.add(lk);
-        return suspComboCardHtml(group, rec, show);
+        return suspComboCardHtml(group, rec);
       }
       if ((item.state.feature === "brake_f" || item.state.feature === "brake_r") && groupedCardKeys.has(item.cardKey)) {
         if (seenBrakeLapKeys.has(lk)) return "";
         seenBrakeLapKeys.add(lk);
         const group = brakeByLap[lk];
         const rec = lapRecordFor(group[0].state);
-        const show = !seenLapKeys.has(lk);
-        seenLapKeys.add(lk);
-        return brakeComboCardHtml(group, rec, show);
+        return brakeComboCardHtml(group, rec);
       }
       if (compareCardKeys.has(item.cardKey)) {
         const fid = item.state.feature;
@@ -2376,9 +2362,7 @@ function render() {
         seenCompareFeatures.add(fid);
         return driverCompareCardHtml(compareByFeature[fid]);
       }
-      const show = !seenLapKeys.has(lk);
-      seenLapKeys.add(lk);
-      return featureCardHtml(item.state, item.cardKey, show);
+      return featureCardHtml(item.state, item.cardKey);
     });
     main.innerHTML = `
       <h3 style="margin-bottom:10px">Main View</h3>
