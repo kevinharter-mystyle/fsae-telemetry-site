@@ -507,7 +507,7 @@ function applyAnimationFrame(key, rec, feature, t) {
     if (feature.available) {
       const sideKey = feature.id === "rr_ir" ? "rr" : "lr";
       const bandSeries = rec.series[`ir_${sideKey}`];
-      const [lo, hi] = IR_TEMP_SCALE;
+      const [lo, hi] = irScaleFor(sideKey, stateForKey(key).track);
       if (bandSeries) {
         // Every band's value at this instant is needed before any band's
         // background is set, since each band's gradient blends toward its
@@ -1203,6 +1203,26 @@ const IR_OVER_COLOR = "#00e5ff";   // hotter than this run's 99th percentile
 const IR_UNDER_COLOR = "#0033a0";  // colder than this run's 1st percentile
 const IR_UNDER_PATTERN = `repeating-linear-gradient(45deg,#000,#000 2px,${IR_UNDER_COLOR} 2px,${IR_UNDER_COLOR} 4px)`;
 
+// Kevin's follow-up to the fixed-scale call above: when 2+ IR panels are
+// up at once he still wants the option to go back to each tire's own
+// per-day 1st-99th-percentile range (day_scale in the site JSON, keyed
+// LR/RR), since the whole point of comparing two tires is sometimes
+// to see each one's own real spread rather than both flattened onto
+// the same fixed scale. Defaults on (the fixed scale, same as before
+// this existed) and only ever shown as a choice once there are 2+ IR
+// cards on screen -- see the "Standardize range" toggle in render().
+let irStandardize = true;
+function irScaleFor(sideKey, track) {
+  if (irStandardize) return IR_TEMP_SCALE;
+  const dataset = track === "Pitt shootout" ? pittSiteData : siteData;
+  const perSide = dataset && dataset.day_scale && dataset.day_scale[sideKey.toUpperCase()];
+  return perSide || IR_TEMP_SCALE;
+}
+function toggleIrStandardize() {
+  irStandardize = !irStandardize;
+  render();
+}
+
 function bandColorFor(value, lo, hi) {
   if (value > hi) return IR_OVER_COLOR;
   if (value < lo) return IR_UNDER_PATTERN;
@@ -1414,7 +1434,7 @@ function lapMapHtml(rec, key, closedLoop, featureId, track) {
   if (series && series.length) {
     let lo, hi;
     if (isIR) {
-      [lo, hi] = IR_TEMP_SCALE;
+      [lo, hi] = irScaleFor(featureId === "rr_ir" ? "rr" : "lr", track);
     } else {
       [lo, hi] = rangeFor(featureId, track);
     }
@@ -1906,7 +1926,7 @@ const VIEW_RENDERERS = {
     if (!ctx.feature.available) return irPanelHtml(corner, false);
     const sideKey = ctx.feature.id === "rr_ir" ? "RR" : "LR";
     const bands = ctx.rec ? ctx.rec[`ir_${sideKey.toLowerCase()}_bands`] : Array(16).fill(0);
-    return irPanelHtml(corner, true, bands, IR_TEMP_SCALE, ctx.key);
+    return irPanelHtml(corner, true, bands, irScaleFor(sideKey, ctx.track), ctx.key);
   },
   "Gauge + line": (ctx) => {
     const range = rangeFor(ctx.feature.id, ctx.track);
@@ -2408,8 +2428,17 @@ function render() {
       }
       return featureCardHtml(item.state, item.cardKey);
     });
+    // Kevin: comparing two tires' IR readings only means something if you
+    // can also see each one's own real spread, not just the shared fixed
+    // scale -- so this toggle only shows up once there are actually 2+ IR
+    // panels on screen to compare (whether added by hand or via the IR
+    // quick-display shortcut).
+    const irCardCount = allItems.filter(item => item.state.feature === "rr_ir" || item.state.feature === "rl_ir").length;
+    const irToggleHtml = irCardCount >= 2
+      ? `<button onclick="toggleIrStandardize()" style="float:right" title="Switch between one fixed 80-225F scale for every IR panel, and each tire's own per-day range">${irStandardize ? "Standardized range: ON" : "Standardized range: OFF (per-tire)"}</button>`
+      : "";
     main.innerHTML = `
-      <h3 style="margin-bottom:10px">Main View</h3>
+      <h3 style="margin-bottom:10px">Main View${irToggleHtml}</h3>
       ${cards.join("")}
     `;
   }
