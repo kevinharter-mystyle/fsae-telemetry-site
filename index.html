@@ -505,9 +505,7 @@ function applyAnimationFrame(key, rec, feature, t) {
     if (feature.available) {
       const sideKey = feature.id === "rr_ir" ? "rr" : "lr";
       const bandSeries = rec.series[`ir_${sideKey}`];
-      const scaleSource = stateForKey(key).track === "Pitt shootout" ? pittSiteData : siteData;
-      const scale = scaleSource && scaleSource.day_scale[sideKey.toUpperCase()];
-      const [lo, hi] = scale || [80, 220];
+      const [lo, hi] = IR_TEMP_SCALE;
       if (bandSeries) {
         // Every band's value at this instant is needed before any band's
         // background is set, since each band's gradient blends toward its
@@ -1167,6 +1165,12 @@ function fieldsHtml(state, idx) {
 // temp into this gradient; these 16 steps show the gradient itself.
 const IR_BAND_COLORS = ["#000000","#330000","#660000","#990000","#cc0000","#ff0000","#ff3300","#ff6600",
   "#ff9900","#ffcc00","#ffff00","#ffff33","#ffff66","#ffff99","#ffffcc","#ffffff"];
+// Kevin's 2026-12-04 call: one fixed IR scale (80-225 F) everywhere --
+// heat panel shading, the live lap-map coloring, and anywhere else a tire
+// IR reading gets turned into a color -- instead of a different per-day,
+// per-side 1st-99th-percentile range for every dataset. Easier to read
+// across runs/tracks when the same color always means the same temp.
+const IR_TEMP_SCALE = [80, 225];
 const IR_OVER_COLOR = "#00e5ff";   // hotter than this run's 99th percentile
 const IR_UNDER_COLOR = "#0033a0";  // colder than this run's 1st percentile
 const IR_UNDER_PATTERN = `repeating-linear-gradient(45deg,#000,#000 2px,${IR_UNDER_COLOR} 2px,${IR_UNDER_COLOR} 4px)`;
@@ -1256,7 +1260,7 @@ function irPanelHtml(cornerLabel, hasData, bands, scale, key) {
       <span class="muted" style="font-size:12px">No IR sensor logged</span>
     </div>`;
   }
-  const [lo, hi] = scale || [80, 220];
+  const [lo, hi] = scale || IR_TEMP_SCALE;
   // Each band gets a stable id so applyAnimationFrame can repaint it
   // live from the real per-sample IR series during play/scrub, instead
   // of this panel only ever showing one fixed lap-average snapshot.
@@ -1382,9 +1386,7 @@ function lapMapHtml(rec, key, closedLoop, featureId, track) {
   if (series && series.length) {
     let lo, hi;
     if (isIR) {
-      const scaleSource = track === "Pitt shootout" ? pittSiteData : siteData;
-      const scale = scaleSource && scaleSource.day_scale[featureId === "rr_ir" ? "RR" : "LR"];
-      [lo, hi] = scale || [80, 220];
+      [lo, hi] = IR_TEMP_SCALE;
     } else {
       [lo, hi] = rangeFor(featureId, track);
     }
@@ -1869,9 +1871,7 @@ const VIEW_RENDERERS = {
     if (!ctx.feature.available) return irPanelHtml(corner, false);
     const sideKey = ctx.feature.id === "rr_ir" ? "RR" : "LR";
     const bands = ctx.rec ? ctx.rec[`ir_${sideKey.toLowerCase()}_bands`] : Array(16).fill(0);
-    const scaleSource = ctx.track === "Pitt shootout" ? pittSiteData : siteData;
-    const scale = scaleSource && scaleSource.day_scale[sideKey];
-    return irPanelHtml(corner, true, bands, scale, ctx.key);
+    return irPanelHtml(corner, true, bands, IR_TEMP_SCALE, ctx.key);
   },
   "Gauge + line": (ctx) => {
     const range = rangeFor(ctx.feature.id, ctx.track);
