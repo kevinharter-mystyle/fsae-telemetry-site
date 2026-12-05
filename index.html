@@ -70,7 +70,9 @@ input[type=checkbox]{width:14px;height:14px;margin:0;flex-shrink:0;accent-color:
 .ctrl-label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text);cursor:pointer}
 .field>label.tiny{color:var(--text)}
 .shell{display:grid;gap:12px;align-items:start}
-.rail-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.rail-head{display:grid;grid-template-columns:24px 1fr 24px;align-items:center;margin-bottom:10px}
+.rail-head>.sect-label{grid-column:2;margin:0}
+.rail-head>button{grid-column:3;justify-self:end}
 .collapsed-rail{display:flex;align-items:flex-start;justify-content:center;padding-top:6px}
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .field .row2{display:flex;gap:6px;align-items:center}
@@ -90,7 +92,7 @@ input[type=checkbox]{width:14px;height:14px;margin:0;flex-shrink:0;accent-color:
 .showme .qd-tile:hover .qd-head{color:var(--accent-text)}
 .showme .qd-desc{font-size:9px;line-height:1.3;color:var(--text-2)}
 .termrow{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px}
-.sect-label{font-size:11px;color:var(--text);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
+.sect-label{font-size:14px;color:var(--text);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px;text-align:center}
 /* Side-by-side front/rear brake combo card and the 2x2/stack/spread
    suspension grid share this: equal-width cells that wrap sanely. */
 .combo-grid{display:grid;gap:3px}
@@ -969,7 +971,7 @@ function renderTools() {
       <span class="tiny" style="color:var(--text)">TOOLS</span>
       <button onclick="undo()" aria-label="Undo" title="Undo" ${undoDisabled?"disabled":""} style="width:32px;padding:0">&#8630;</button>
       <button onclick="redo()" aria-label="Redo" title="Redo" ${redoDisabled?"disabled":""} style="width:32px;padding:0">&#8631;</button>
-      <button onclick="playAll()" title="Play every feature in the main view from the start of its lap, all in sync">Play all</button>
+      <button id="playAllBtn" onclick="playAll()" title="Play every feature in the main view from the start of its lap, all in sync -- press again to pause everything">${Object.keys(activeAnimations).length ? "Pause all" : "Play all"}</button>
       <button onclick="syncLaps()" title="Sync every displayed feature to the most recently selected one's position in its lap">Sync laps</button>
       <button onclick="toggleTeam()" aria-pressed="${teamOpen}" title="Change which metrics the Suggestions panel leads with">Team: ${SUBTEAMS[activeTeam].label}</button>
       <button onclick="toggleAddData()" aria-pressed="${addDataOpen}" title="Drop in a spreadsheet or raw file from a session for review">Add data</button>
@@ -1020,6 +1022,16 @@ function copyShareLink() {
 // togglePlay() call per distinct lap is enough: its own siblingKeys
 // lookup already animates every card sharing that lap together.
 function playAll() {
+  const btn = document.getElementById("playAllBtn");
+  // Pressing Play all again while it's already running pauses everything,
+  // same as every individual card's own play button, instead of only
+  // being pauseable one card at a time from its own corner -- Kevin's
+  // 2026-12-04 ask.
+  if (Object.keys(activeAnimations).length) {
+    stopAllAnimations();
+    if (btn) btn.textContent = "Play all";
+    return;
+  }
   const seenLap = new Set();
   allCardKeys().forEach(k => {
     const state = stateForKey(k);
@@ -1032,6 +1044,7 @@ function playAll() {
     currentT[k] = 0;
     togglePlay(k);
   });
+  if (btn) btn.textContent = "Pause all";
 }
 
 // Snaps every displayed feature (whatever real lap it belongs to) to the
@@ -1612,16 +1625,27 @@ function telemetryStripHtml(rec, key) {
 // the same case -- the engine really does read near 0 at idle/neutral,
 // so 0 isn't dead space either, and its real peak (~10800) already sits
 // close under the existing 11000 ceiling, so rpm is unchanged.
+// susp_fl/fr/rl/rr were missing from here entirely, which was a real bug,
+// not a styling choice: rangeFor's fallback below is [0, 100], and real
+// suspension travel only ever reads a couple inches either side of 0, so
+// every point on the lap map collapsed into the very bottom of that
+// range -- solid green everywhere, no matter what the real data was
+// doing, which is the "why is the map just green" issue Kevin flagged
+// 2026-12-04. [-2, 2] in gives real headroom over the actual peak travel
+// seen in the data (up to about 1.78 in) so the map's green-to-red scale
+// actually discriminates between corners/instants again.
 const CHANNEL_RANGE_BY_TRACK = {
   "Oct 12 testing": {
     lambda: [0.5, 2.7], speed: [0, 42], rpm: [0, 11000], coolant: [120, 205],
     throttle: [0, 100], brake_f: [-50, 1000], brake_r: [-50, 1000],
-    steer: [-118, 118], latg: [-2.5, 2.5], longg: [-2, 2]
+    steer: [-118, 118], latg: [-2.5, 2.5], longg: [-2, 2],
+    susp_fl: [-2, 2], susp_fr: [-2, 2], susp_rl: [-2, 2], susp_rr: [-2, 2]
   },
   "Pitt shootout": {
     lambda: [0.5, 2.7], speed: [0, 58], rpm: [0, 11000], coolant: [135, 210],
     throttle: [0, 100], brake_f: [-50, 1000], brake_r: [-50, 1100],
-    steer: [-112, 112], latg: [-2, 2], longg: [-1.5, 1.5]
+    steer: [-112, 112], latg: [-2, 2], longg: [-1.5, 1.5],
+    susp_fl: [-2, 2], susp_fr: [-2, 2], susp_rl: [-2, 2], susp_rr: [-2, 2]
   }
 };
 // Falls back to Oct 12's ranges for the placeholder/no-selection state
@@ -2231,7 +2255,12 @@ function featureCardHtml(state, key) {
   const graph = hasGraph
     ? miniChartHtml([{ series: rec ? rec.series[graphSeriesId] : null, color: graphColor, label: `${feature.label}, this lap` }], undefined, key)
     : "";
-  return `<div class="card" style="background:var(--bg-neutral);border:${isFocused ? "2px solid var(--accent)" : "none"};padding:${isFocused ? "7px" : "8px"};margin-bottom:8px">
+  // Every panel always gets a real visible border (not just the focused
+  // one, which used to be the only one with "border:none" overridden away
+  // -- Kevin's 2026-12-04 flag that only the first panel had a border at
+  // all). The focused panel's border is just thicker/accent-colored on
+  // top of that, not the only one that exists.
+  return `<div class="card" style="background:var(--bg-neutral);border:${isFocused ? "2px solid var(--accent)" : "1px solid var(--border)"};padding:${isFocused ? "7px" : "8px"};margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
         <p class="tiny" style="margin:0">${state.driver} &middot; run ${state.run}${lapPart} &middot; ${feature.label}${rec ? ` &middot; lap time ${rec.lap_time_s}s` : ""}</p>
         <button id="playbtn-${key}" onclick="togglePlay('${key}')" title="${playTitle}" ${rec ? "" : "disabled"} style="background:#2a2f3a;border:none;color:#e8e8e8;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:11px;flex-shrink:0">&#9654;</button>
