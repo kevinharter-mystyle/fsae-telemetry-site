@@ -2064,12 +2064,15 @@ let loginError = false;
 const LOGIN_USER = "WVUFSAE2026";
 // Placeholder hash -- never matches any real password, so the "Hi
 // Kevin" greeting is currently always off. The gate itself still works
-// for the whole team (any 800+6-digit password gets in); only the
-// personalized greeting needs Kevin's real password hashed in here.
-// Swap in the real SHA-256 hash of Kevin's actual 800+6-digit password
-// (sha256Hex below computes it from the plain password at login time,
-// so only the hash -- never the password itself -- needs to live in
-// this file).
+// for the whole team (any 800+6-digit password gets in).
+//
+// Deliberately NOT filling in the real hash here: this repo is public,
+// and an unsalted SHA-256 hash of an 800+6-digit password (only 1
+// million possible values) is trivially brute-forced offline from a
+// public commit, which would defeat the point of the gate. Confirmed
+// working locally with the real password, then reverted before
+// pushing -- see the chat for what to do instead (e.g. a real backend
+// check, or accepting the greeting as Kevin-only / local-only).
 const KEVIN_PASSWORD_HASH = "0000000000000000000000000000000000000000000000000000000000000000";
 async function sha256Hex(text) {
   const bytes = new TextEncoder().encode(text);
