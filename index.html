@@ -2044,33 +2044,32 @@ function viewLogoHtml() {
 //
 // Kevin asked (2026-12-02) to pull this gate out temporarily so the
 // whole team can look at the mockup without a password before he
-// presents; flipping LOGIN_ENABLED back to true is the only change
-// needed to restore it -- nothing else below this was touched. While
-// it's off, loggedIn starts true (so the site boots straight past the
-// login screen) and greetKevin stays false (so the landing page reads
-// the same for everyone on the team, not just Kevin).
+// presents, then turned it back on (2026-12-04) now that the site is
+// hosted on GitHub Pages instead of a claude.ai public link -- the
+// classifier block below was specific to claude.ai hosting, which no
+// longer applies here. GitHub Pages serves this as static files with no
+// server, so this client-side check costs nothing extra to run and
+// doesn't change GitHub Pages' own free hosting.
 //
-// 2026-12-02 follow-up: re-enabling this (even with the real password
-// only present as a SHA-256 hash, never in plain text) still got the
-// publish blocked by Claude's own safety classifier -- it flags any
-// working password-gate on a page published with a public link,
-// hashed or not. Kevin asked if the check could be disguised to dodge
-// that flag; that's not something to do here, since it'd just be
-// working around the classifier's actual purpose rather than fixing a
-// false positive. Staying disabled on claude.ai until this is hosted
-// somewhere that isn't subject to that check -- the real login logic
-// below is untouched and ready to flip back on then.
-const LOGIN_ENABLED = false;
+// Past note, kept for history: re-enabling this on claude.ai (even with
+// the real password only present as a SHA-256 hash, never in plain
+// text) got the publish blocked by Claude's own safety classifier -- it
+// flags any working password-gate on a page published with a public
+// claude.ai link, hashed or not. That's a claude.ai-specific rule, not a
+// GitHub Pages one.
+const LOGIN_ENABLED = true;
 let loggedIn = !LOGIN_ENABLED;
 let greetKevin = false;
 let loginError = false;
 const LOGIN_USER = "WVUFSAE2026";
-// Kevin's real password is pulled out of the published source while
-// LOGIN_ENABLED is off -- this file is on a public link, and the login
-// screen isn't reachable right now anyway, so there's no reason for the
-// real value (or even a hash of it) to sit here. Swap in the real
-// 800+6-digit password Kevin uses, hashed the way sha256Hex below
-// expects, before flipping LOGIN_ENABLED back to true.
+// Placeholder hash -- never matches any real password, so the "Hi
+// Kevin" greeting is currently always off. The gate itself still works
+// for the whole team (any 800+6-digit password gets in); only the
+// personalized greeting needs Kevin's real password hashed in here.
+// Swap in the real SHA-256 hash of Kevin's actual 800+6-digit password
+// (sha256Hex below computes it from the plain password at login time,
+// so only the hash -- never the password itself -- needs to live in
+// this file).
 const KEVIN_PASSWORD_HASH = "0000000000000000000000000000000000000000000000000000000000000000";
 async function sha256Hex(text) {
   const bytes = new TextEncoder().encode(text);
