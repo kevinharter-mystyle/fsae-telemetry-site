@@ -589,16 +589,39 @@ function applyAnimationFrame(key, rec, feature, t) {
 // flat channel look like it's swinging wildly and contradicts the still
 // number next to it. A shared physical scale shows that corner as the
 // flat line it actually is.
-function seriesPolyline(series, x0, y0, w, h, range) {
+// Smooth curve through each resampled series point, instead of
+// straight segments between them -- the telemetry is only ever resampled
+// to 60 points per lap, so a plain polyline reads as visibly faceted.
+// Catmull-Rom through every real point (never overshooting past neighbors,
+// unlike a generic bezier fit), converted to the cubic bezier segments an
+// SVG path can draw.
+function catmullRomPath(points) {
+  if (points.length < 2) return "";
+  if (points.length === 2) return `M${points[0][0]},${points[0][1]} L${points[1][0]},${points[1][1]}`;
+  let d = `M${points[0][0].toFixed(2)},${points[0][1].toFixed(2)} `;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] || points[i];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2] || p2;
+    const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += `C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2[0].toFixed(2)},${p2[1].toFixed(2)} `;
+  }
+  return d;
+}
+function seriesSmoothPath(series, x0, y0, w, h, range) {
   if (!series || !series.length) return "";
   const min = range ? range[0] : Math.min(...series);
   const max = range ? range[1] : Math.max(...series);
   const range_ = (max - min) || 1;
-  return series.map((v, i) => {
-    const x = x0 + (i / (series.length - 1)) * w;
-    const y = y0 + h - ((v - min) / range_) * h;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(" ");
+  const points = series.map((v, i) => [
+    x0 + (i / (series.length - 1)) * w,
+    y0 + h - ((v - min) / range_) * h
+  ]);
+  return catmullRomPath(points);
 }
 // Every channel/metric that could become a Feature, matched to the
 // visualization decided on 2026-12-02. Front IR stays unavailable since
@@ -1673,7 +1696,7 @@ function miniChartHtml(lines, sharedRange, key, preSlicedSector) {
   const sector = key ? (cardSector[key] || "all") : (preSlicedSector || "all");
   const slicedLines = (key && sector !== "all") ? lines.map(l => ({ ...l, series: sectorSlice(l.series, sector) })) : lines;
   const polylines = slicedLines.map(l => (l.series && l.series.length)
-    ? `<polyline points="${seriesPolyline(l.series, 0, CHART_PAD, CHART_W, CHART_H, sharedRange)}" fill="none" style="stroke:${l.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+    ? `<path d="${seriesSmoothPath(l.series, 0, CHART_PAD, CHART_W, CHART_H, sharedRange)}" fill="none" style="stroke:${l.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`
     : "").join("");
   const caption = lines.length > 1
     ? `<div style="display:flex;justify-content:center;gap:14px;font-size:9px;margin-top:2px">${lines.map(l => `<span style="color:${l.color}">&#9644; ${l.label}</span>`).join("")}</div>`
@@ -1710,8 +1733,9 @@ function telemetryStripHtml(rec, key) {
   const sector = (rec && key) ? (cardSector[key] || "all") : "all";
   const throttleSeries = rec ? sectorSlice(rec.series.throttle, sector) : null;
   const brakeSeries = rec ? sectorSlice(rec.series.brake_f, sector) : null;
-  const throttle = throttleSeries ? seriesPolyline(throttleSeries, 0, CHART_PAD, CHART_W, CHART_H) : "0,46 20,36 40,41 60,22 80,44 100,48 120,27 140,32 160,25 180,37 200,29 220,42 240,18 260,35 280,39";
-  const brake = brakeSeries ? seriesPolyline(brakeSeries, 0, CHART_PAD, CHART_W, CHART_H) : "0,60 20,57 40,27 60,55 80,59 100,22 120,58 140,55 160,25 180,57 200,59 220,29 240,55 260,23 280,53";
+  const placeholderPoints = s => s.split(" ").map(p => p.split(",").map(Number));
+  const throttle = throttleSeries ? seriesSmoothPath(throttleSeries, 0, CHART_PAD, CHART_W, CHART_H) : catmullRomPath(placeholderPoints("0,46 20,36 40,41 60,22 80,44 100,48 120,27 140,32 160,25 180,37 200,29 220,42 240,18 260,35 280,39"));
+  const brake = brakeSeries ? seriesSmoothPath(brakeSeries, 0, CHART_PAD, CHART_W, CHART_H) : catmullRomPath(placeholderPoints("0,60 20,57 40,27 60,55 80,59 100,22 120,58 140,55 160,25 180,57 200,59 220,29 240,55 260,23 280,53"));
   const startLabel = sector === "all" ? "Lap start" : `Sector ${sector} start`;
   const endLabel = sector === "all" ? "Lap end" : `Sector ${sector} end`;
   const brakeUnit = key && stateForKey(key) && stateForKey(key).track === "MI Competition" ? "bar" : "psi";
@@ -1719,8 +1743,8 @@ function telemetryStripHtml(rec, key) {
       <svg width="100%" height="${CHART_VIEWBOX_H}" viewBox="-40 0 320 ${CHART_VIEWBOX_H}" preserveAspectRatio="none">
         ${telemetryGridHtml()}
         <line id="cursor-${key}" x1="0" y1="0" x2="0" y2="${CHART_VIEWBOX_H}" stroke="#999" stroke-width="1.5"/>
-        <polyline points="${throttle}" fill="none" style="stroke:var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <polyline points="${brake}" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="${throttle}" fill="none" style="stroke:var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        <path d="${brake}" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       </svg>
       <div style="display:flex;justify-content:space-between;font-size:9px;color:#888"><span>${startLabel}</span><span style="color:var(--gold)">&#9644; Throttle %${rec?"":" (placeholder)"}</span><span style="color:var(--accent)">&#9644; Front brake ${brakeUnit}</span><span>${endLabel}</span></div>
     </div>`;
@@ -2166,7 +2190,7 @@ const VIEW_RENDERERS = {
 
 function viewLogoHtml() {
   return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:320px;height:100%">
-    <img src="wvu_logo.png" alt="WVU Flying WV" style="width:100%;height:100%;max-height:420px;object-fit:contain">
+    <img src="wvu_logo_hd.png" alt="WVU Flying WV" style="width:100%;height:100%;max-height:420px;object-fit:contain">
     ${greetKevin ? `<p style="margin:6px 0 0;font-weight:600;color:var(--text)">Hi Kevin</p>` : ""}
     <p class="muted" style="margin-top:14px">Choose track, driver, run, and feature to view data</p>
   </div>`;
@@ -2220,7 +2244,7 @@ function renderLogin() {
   document.getElementById("shell").style.display = "none";
   const el = document.getElementById("loginScreen");
   el.innerHTML = `<div class="card" style="max-width:340px;margin:70px auto;text-align:center">
-    <img src="wvu_logo.png" alt="WVU Flying WV" style="width:120px;margin-bottom:10px">
+    <img src="wvu_logo_hd.png" alt="WVU Flying WV" style="width:120px;margin-bottom:10px">
     <h2 style="margin-bottom:4px">WVU Formula SAE</h2>
     <p class="muted" style="margin:0 0 16px">Team-only telemetry access</p>
     <div class="field" style="text-align:left">
