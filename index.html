@@ -68,6 +68,14 @@ label.row{display:flex;align-items:center;gap:6px}
    labels need to be real black text, not the muted gray .tiny color. */
 input[type=checkbox]{width:14px;height:14px;margin:0;flex-shrink:0;accent-color:#000;background:#fff;border:1.4px solid #000;border-radius:3px}
 .ctrl-label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text);cursor:pointer}
+/* Shared round play/pause button -- flex centering so the glyph sits
+   dead-center regardless of font metrics (the old plain unicode
+   triangle in a non-flex button always drifted a pixel or two off),
+   and one shared size so every play button (per-card and Play all)
+   reads the same. */
+.round-btn{background:#2a2f3a;border:none;color:#e8e8e8;border-radius:50%;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0}
+.round-btn svg{width:46%;height:46%;display:block}
+.round-btn:disabled{opacity:.4;cursor:default}
 .field>label.tiny{color:var(--text)}
 .shell{display:grid;gap:12px;align-items:start}
 .rail-head{display:grid;grid-template-columns:24px 1fr 24px;align-items:center;margin-bottom:10px}
@@ -364,6 +372,17 @@ function seekTelemetry(evt, key, container) {
   seekAllTo(key, rec, t);
 }
 
+// Real SVG glyphs for every play/pause button (per-card and Play all),
+// instead of a unicode triangle/bars that never centers cleanly inside
+// a round button at any size -- Kevin's flag that the arrow looked
+// off-center and small.
+const PLAY_ICON_SVG = `<svg viewBox="0 0 16 16"><path d="M3.5 2.2v11.6c0 .9 1 1.4 1.7.9l9-5.8c.6-.4.6-1.4 0-1.8l-9-5.8c-.7-.5-1.7 0-1.7.9z" fill="currentColor"/></svg>`;
+const PAUSE_ICON_SVG = `<svg viewBox="0 0 16 16"><rect x="3" y="2" width="4" height="12" rx="1" fill="currentColor"/><rect x="9" y="2" width="4" height="12" rx="1" fill="currentColor"/></svg>`;
+// Chevrons pointing in (collapse everything) / out (expand everything),
+// next to the main Play all button -- see toggleCollapseAll.
+const COLLAPSE_ICON_SVG = `<svg viewBox="0 0 16 16"><path d="M6 2 3 5M3 5H5.5M3 5V2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 14l3-3M13 11h-2.5M13 11v2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const EXPAND_ICON_SVG = `<svg viewBox="0 0 16 16"><path d="M3 6V3.5A.5.5 0 0 1 3.5 3H6M13 6V3.5a.5.5 0 0 0-.5-.5H10M3 10v2.5a.5.5 0 0 0 .5.5H6M13 10v2.5a.5.5 0 0 1-.5.5H10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 // One running requestAnimationFrame loop per card key. Cards get rebuilt
 // (new innerHTML) on every render(), so any loop still running against
 // old, now-detached elements gets cancelled there rather than left to
@@ -377,7 +396,7 @@ function stopAnimation(key) {
   if (activeAnimations[key]) cancelAnimationFrame(activeAnimations[key]);
   delete activeAnimations[key];
   const btn = document.getElementById(`playbtn-${key}`);
-  if (btn) btn.innerHTML = "&#9654;";
+  if (btn) btn.innerHTML = PLAY_ICON_SVG;
 }
 function stopAllAnimations() { Object.keys(activeAnimations).forEach(stopAnimation); }
 
@@ -408,7 +427,7 @@ function togglePlay(key) {
   const resumeLocal = sectorSpan > 0 ? (resumeReal - sLo) / sectorSpan : 0;
   const start = performance.now() - resumeLocal * durationMs;
   const btn = document.getElementById(`playbtn-${key}`);
-  if (btn) btn.innerHTML = "&#10074;&#10074;";
+  if (btn) btn.innerHTML = PAUSE_ICON_SVG;
   function frame(now) {
     const localT = Math.min(1, Math.max(0, (now - start) / durationMs));
     const t = sLo + localT * sectorSpan; // real full-lap fraction, confined to this sector
@@ -804,9 +823,25 @@ function metricsFor(state) {
 // Switching focus never touches the main view or its running animations
 // -- only the right rail gets rebuilt.
 let focusedKey = null;
+// Repaints just the old and new focused cards' own border/padding in
+// place, rather than a full render() -- a full render would also reset
+// every running animation and scroll position, which is why this used
+// to only ever update the right rail (Data/Suggestions) and never
+// actually highlight the card you just touched. Every card wrapper
+// carries a stable id="card-<key>" precisely so this can reach in and
+// flip its border directly.
+function paintCardFocus(key, isFocused) {
+  const el = document.getElementById(`card-${key}`);
+  if (!el) return;
+  el.style.border = isFocused ? "2px solid var(--accent)" : "1px solid var(--border)";
+  el.style.padding = isFocused ? "7px" : "8px";
+}
 function setFocusedKey(key) {
   if (focusedKey === key) return;
+  const prev = focusedKey;
   focusedKey = key;
+  if (prev) paintCardFocus(prev, false);
+  paintCardFocus(key, true);
   renderRight();
 }
 // Falls back to the current "new" selection, then the first locked
@@ -971,7 +1006,8 @@ function renderTools() {
       <span class="tiny" style="color:var(--text)">TOOLS</span>
       <button onclick="undo()" aria-label="Undo" title="Undo" ${undoDisabled?"disabled":""} style="width:32px;padding:0">&#8630;</button>
       <button onclick="redo()" aria-label="Redo" title="Redo" ${redoDisabled?"disabled":""} style="width:32px;padding:0">&#8631;</button>
-      <button id="playAllBtn" onclick="playAll()" title="Play every feature in the main view from the start of its lap, all in sync -- press again to pause everything">${Object.keys(activeAnimations).length ? "Pause all" : "Play all"}</button>
+      <button id="playAllBtn" onclick="playAll()" class="round-btn" style="width:40px;height:40px" title="Play every feature in the main view from the start of its lap, all in sync -- press again to pause everything">${Object.keys(activeAnimations).length ? PAUSE_ICON_SVG : PLAY_ICON_SVG}</button>
+      <button id="collapseAllBtn" onclick="toggleCollapseAll()" class="round-btn" style="width:40px;height:40px" title="${allCollapsed ? "Show every card's map/telemetry/target again" : "Collapse every card's map/telemetry/target at once"}">${allCollapsed ? EXPAND_ICON_SVG : COLLAPSE_ICON_SVG}</button>
       <button onclick="syncLaps()" title="Sync every displayed feature to the most recently selected one's position in its lap">Sync laps</button>
       <button onclick="toggleTeam()" aria-pressed="${teamOpen}" title="Change which metrics the Suggestions panel leads with">Team: ${SUBTEAMS[activeTeam].label}</button>
       <button onclick="toggleAddData()" aria-pressed="${addDataOpen}" title="Drop in a spreadsheet or raw file from a session for review">Add data</button>
@@ -1029,7 +1065,7 @@ function playAll() {
   // 2026-12-04 ask.
   if (Object.keys(activeAnimations).length) {
     stopAllAnimations();
-    if (btn) btn.textContent = "Play all";
+    if (btn) btn.innerHTML = PLAY_ICON_SVG;
     return;
   }
   const seenLap = new Set();
@@ -1044,7 +1080,7 @@ function playAll() {
     currentT[k] = 0;
     togglePlay(k);
   });
-  if (btn) btn.textContent = "Pause all";
+  if (btn) btn.innerHTML = PAUSE_ICON_SVG;
 }
 
 // Snaps every displayed feature (whatever real lap it belongs to) to the
@@ -1212,6 +1248,7 @@ const IR_UNDER_PATTERN = `repeating-linear-gradient(45deg,#000,#000 2px,${IR_UND
 // this existed) and only ever shown as a choice once there are 2+ IR
 // cards on screen -- see the "Standardize range" toggle in render().
 let irStandardize = true;
+let lastIrCardCount = 0; // set fresh at the top of every render() -- see the IR toggle in featureCardHtml's control row
 function irScaleFor(sideKey, track) {
   if (irStandardize) return IR_TEMP_SCALE;
   const dataset = track === "Pitt shootout" ? pittSiteData : siteData;
@@ -1802,10 +1839,11 @@ function suspComboCardHtml(items, rec) {
   const first = items[0].state;
   const lapPart = needsLapSplit(first.track) ? `, lap ${first.lap}` : "";
   const cornerLabels = items.map(i => SUSP_CORNERS[i.state.feature]).join("/");
-  return `<div class="card" style="padding:8px;margin-bottom:8px">
+  const isFocused = groupKey === focusedKey;
+  return `<div class="card" id="card-${groupKey}" style="border:${isFocused ? "2px solid var(--accent)" : "1px solid var(--border)"};padding:${isFocused ? "7px" : "8px"};margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
         <p class="tiny" style="margin:0">${first.driver} &middot; run ${first.run}${lapPart} &middot; Suspension travel (${cornerLabels})${rec ? ` &middot; lap time ${rec.lap_time_s}s` : ""}</p>
-        <button id="playbtn-${groupKey}" onclick="togglePlay('${groupKey}')" title="${rec ? "Play / simulate this lap" : "No real data to play for this track yet"}" ${rec ? "" : "disabled"} style="background:#2a2f3a;border:none;color:#e8e8e8;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:11px;flex-shrink:0">&#9654;</button>
+        <button id="playbtn-${groupKey}" onclick="togglePlay('${groupKey}')" title="${rec ? "Play / simulate this lap" : "No real data to play for this track yet"}" ${rec ? "" : "disabled"} class="round-btn" style="width:32px;height:32px">${PLAY_ICON_SVG}</button>
       </div>
       <div style="display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap">
         ${hideBoxes}
@@ -1844,10 +1882,11 @@ function brakeComboCardHtml(items, rec) {
   const graph = miniChartHtml(lines, undefined, groupKey);
   const first = items[0].state;
   const lapPart = needsLapSplit(first.track) ? `, lap ${first.lap}` : "";
-  return `<div class="card" style="padding:8px;margin-bottom:8px">
+  const isFocused = groupKey === focusedKey;
+  return `<div class="card" id="card-${groupKey}" style="border:${isFocused ? "2px solid var(--accent)" : "1px solid var(--border)"};padding:${isFocused ? "7px" : "8px"};margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
         <p class="tiny" style="margin:0">${first.driver} &middot; run ${first.run}${lapPart} &middot; Front + rear brake pressure${rec ? ` &middot; lap time ${rec.lap_time_s}s` : ""}</p>
-        <button id="playbtn-${groupKey}" onclick="togglePlay('${groupKey}')" title="${rec ? "Play / simulate this lap" : "No real data to play for this track yet"}" ${rec ? "" : "disabled"} style="background:#2a2f3a;border:none;color:#e8e8e8;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:11px;flex-shrink:0">&#9654;</button>
+        <button id="playbtn-${groupKey}" onclick="togglePlay('${groupKey}')" title="${rec ? "Play / simulate this lap" : "No real data to play for this track yet"}" ${rec ? "" : "disabled"} class="round-btn" style="width:32px;height:32px">${PLAY_ICON_SVG}</button>
       </div>
       <div style="display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap">
         ${hideBoxes}
@@ -1894,7 +1933,8 @@ function driverCompareCardHtml(items) {
     const rec = lapRecordFor(item.state);
     return `<span style="color:${DRIVER_COMPARE_COLORS[idx % DRIVER_COMPARE_COLORS.length]}">${item.state.driver}: ${rec ? rec.lap_time_s + "s" : "no data"}</span>`;
   }).join(" &nbsp;&middot;&nbsp; ");
-  return `<div class="card" style="padding:8px;margin-bottom:8px">
+  const isFocused = groupKey === focusedKey;
+  return `<div class="card" id="card-${groupKey}" style="border:${isFocused ? "2px solid var(--accent)" : "1px solid var(--border)"};padding:${isFocused ? "7px" : "8px"};margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
         <p class="tiny" style="margin:0">Driver comparison &middot; ${feature.label}</p>
         ${sectorSelectHtml(groupKey)}
@@ -2141,6 +2181,25 @@ let hiddenTelemetry = {};
 let hiddenGraph = {};
 let graphExpanded = {}; // standalone card's graph: default half-width next to the map, expandable to the full main-view width
 
+// Mass-collapse control next to the main Play all button -- one click
+// hides every card's own map/telemetry/primary(target, gauge, etc)/graph
+// at once, the same checkboxes a card already offers individually, just
+// flipped everywhere in one shot. A full render() is simplest here since
+// it naturally redraws every checkbox's own checked state to match,
+// instead of hand-syncing N checkboxes' DOM state separately.
+let allCollapsed = false;
+function toggleCollapseAll() {
+  allCollapsed = !allCollapsed;
+  allCardKeys().forEach(key => {
+    hiddenMap[key] = allCollapsed;
+    hiddenTelemetry[key] = allCollapsed;
+    hiddenPrimary[key] = allCollapsed;
+    hiddenGraph[key] = allCollapsed;
+  });
+  render();
+  renderTools();
+}
+
 // Per-card sector selection ("all", "1", "2", "3", "4"), quartering the
 // lap the same way the telemetry chart's own 25/50/75% gridlines already
 // mark it. Picking a sector compresses the map, the feature's own graph,
@@ -2168,7 +2227,9 @@ function sectorSlice(arr, sector) {
 }
 function setCardSector(key, value) {
   cardSector[key] = value;
+  focusedKey = key; // render() below rebuilds every card fresh, so this just has to be set before it runs, not painted directly like setFocusedKey does elsewhere
   render(); // sector changes what's actually plotted, not just a show/hide toggle, so this needs a real rebuild
+  renderRight();
 }
 // Everything in the animation/scrub system (applyAnimationFrame, seekAllTo,
 // sampleInterp, pointInterp) works in one shared "real" time fraction
@@ -2277,15 +2338,24 @@ function featureCardHtml(state, key) {
   const graph = hasGraph
     ? miniChartHtml([{ series: rec ? rec.series[graphSeriesId] : null, color: graphColor, label: `${feature.label}, this lap` }], undefined, key)
     : "";
+  // Lives in this card's own control row (next to Hide map/Hide
+  // telemetry), not floating in the Main View heading -- Kevin's flag
+  // that the old spot overhung the card border and wasn't anywhere near
+  // the rest of this card's own controls. Shows on every IR card once
+  // 2+ are on screen, since it's a shared (not per-card) setting.
+  const isIrCard = feature.id === "rr_ir" || feature.id === "rl_ir";
+  const irToggle = isIrCard && lastIrCardCount >= 2
+    ? `<button onclick="toggleIrStandardize()" class="ctrl-label" style="border:1px solid var(--border);background:none;color:var(--text);cursor:pointer;border-radius:4px;padding:1px 8px" title="Switch between one fixed 80-225F scale for every IR panel, and each tire's own per-day range">${irStandardize ? "Standardized range: ON" : "Standardized range: OFF (per-tire)"}</button>`
+    : "";
   // Every panel always gets a real visible border (not just the focused
   // one, which used to be the only one with "border:none" overridden away
   // -- Kevin's 2026-12-04 flag that only the first panel had a border at
   // all). The focused panel's border is just thicker/accent-colored on
   // top of that, not the only one that exists.
-  return `<div class="card" style="background:var(--bg-neutral);border:${isFocused ? "2px solid var(--accent)" : "1px solid var(--border)"};padding:${isFocused ? "7px" : "8px"};margin-bottom:8px">
+  return `<div class="card" id="card-${key}" style="background:var(--bg-neutral);border:${isFocused ? "2px solid var(--accent)" : "1px solid var(--border)"};padding:${isFocused ? "7px" : "8px"};margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
         <p class="tiny" style="margin:0">${state.driver} &middot; run ${state.run}${lapPart} &middot; ${feature.label}${rec ? ` &middot; lap time ${rec.lap_time_s}s` : ""}</p>
-        <button id="playbtn-${key}" onclick="togglePlay('${key}')" title="${playTitle}" ${rec ? "" : "disabled"} style="background:#2a2f3a;border:none;color:#e8e8e8;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:11px;flex-shrink:0">&#9654;</button>
+        <button id="playbtn-${key}" onclick="togglePlay('${key}')" title="${playTitle}" ${rec ? "" : "disabled"} class="round-btn" style="width:32px;height:32px">${PLAY_ICON_SVG}</button>
       </div>
       <div style="display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap">
         <label class="ctrl-label"><input type="checkbox" ${hiddenPrimary[key]?"checked":""} onchange="toggleHidePrimary('${key}')">Hide ${primaryLabel}</label>
@@ -2294,6 +2364,7 @@ function featureCardHtml(state, key) {
         ${hasGraph ? `<label class="ctrl-label"><input type="checkbox" ${hiddenGraph[key]?"checked":""} onchange="toggleHideGraph('${key}')">Hide graph</label>
         <button id="expandbtn-${key}" onclick="toggleExpandGraph('${key}')" class="ctrl-label" style="border:1px solid var(--border);background:none;color:var(--text);cursor:pointer;border-radius:4px;padding:1px 8px">${graphExpanded[key] ? "Collapse graph" : "Expand graph"}</button>` : ""}
         ${rec ? sectorSelectHtml(key) : ""}
+        ${irToggle}
       </div>
       <div style="display:flex;gap:8px;align-items:flex-start">
         <div id="primarywrap-${key}" style="flex:1;min-width:0;display:${hiddenPrimary[key]?"none":""}">
@@ -2403,6 +2474,16 @@ function render() {
       if (group.length >= 2 && distinctLaps.size >= 2) group.forEach(i => compareCardKeys.add(i.cardKey));
     });
 
+    // Kevin: comparing two tires' IR readings only means something if you
+    // can also see each one's own real spread, not just the shared fixed
+    // scale -- so this toggle only shows up once there are actually 2+ IR
+    // panels on screen to compare (whether added by hand or via the IR
+    // quick-display shortcut). Read by featureCardHtml below (not passed
+    // as a param) so it can sit right in the IR card's own control row,
+    // next to Hide map/Hide telemetry, instead of floating in the Main
+    // View heading where it used to overhang the card border.
+    lastIrCardCount = allItems.filter(item => item.state.feature === "rr_ir" || item.state.feature === "rl_ir").length;
+
     const seenSuspLapKeys = new Set();
     const seenBrakeLapKeys = new Set();
     const seenCompareFeatures = new Set();
@@ -2430,17 +2511,8 @@ function render() {
       }
       return featureCardHtml(item.state, item.cardKey);
     });
-    // Kevin: comparing two tires' IR readings only means something if you
-    // can also see each one's own real spread, not just the shared fixed
-    // scale -- so this toggle only shows up once there are actually 2+ IR
-    // panels on screen to compare (whether added by hand or via the IR
-    // quick-display shortcut).
-    const irCardCount = allItems.filter(item => item.state.feature === "rr_ir" || item.state.feature === "rl_ir").length;
-    const irToggleHtml = irCardCount >= 2
-      ? `<button onclick="toggleIrStandardize()" style="float:right" title="Switch between one fixed 80-225F scale for every IR panel, and each tire's own per-day range">${irStandardize ? "Standardized range: ON" : "Standardized range: OFF (per-tire)"}</button>`
-      : "";
     main.innerHTML = `
-      <h3 style="margin-bottom:10px">Main View${irToggleHtml}</h3>
+      <h3 style="margin-bottom:10px">Main View</h3>
       ${cards.join("")}
     `;
   }
