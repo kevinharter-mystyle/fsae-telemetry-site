@@ -128,6 +128,7 @@ input[type=checkbox]{width:14px;height:14px;margin:0;flex-shrink:0;accent-color:
 // list is still just real file names with no computed stats behind them.
 let siteData = null;
 let pittSiteData = null; // real Pitt metrics/series/GPS/IR, loaded from pitt_site_data.json -- see scripts/export_pitt_site_data.py
+let compSiteData = null; // real Michigan competition metrics/series/GPS/IR (all 4 corners), loaded from comp_site_data.json -- see scripts/export_competition_site_data.py
 // logNumbers is each driver's real log/file numbers, in order -- kept
 // around for whenever Pitt gets its own export script and needs to find
 // the actual file behind a selection. Kevin's 2026-12-02 follow-up: the
@@ -142,7 +143,21 @@ const PITT_DATA = {
   "Carter Brazos": { logNumbers: [15,16,17] },
   "Seth Massey": { logNumbers: [21] }
 };
-let DATA = { "Oct 12 testing": {}, "Pitt shootout": PITT_DATA };
+// Michigan competition car, May 15 2026 -- real file names/log numbers
+// from DATA/STANDARDIZED LAPS/MI Competition, same "real file names, no
+// computed stats yet" idea Pitt started from (export_competition_site_data.py
+// fills in the real numbers below once comp_site_data.json loads). Two of
+// the nine standardized files never got above idle speed the whole time
+// (engine-check runs, not real driving) and are dropped by that export
+// script -- these logNumbers lists are just the real driving runs that
+// survived that filter, in the same chronological order the export uses.
+const COMP_DATA = {
+  "Jake Weis": { logNumbers: [1358] },
+  "Lucca Trimboli": { logNumbers: [1347] },
+  "Ole Galgono": { logNumbers: [1349,1350,1351] },
+  "Seth Massey": { logNumbers: [1365,1366] }
+};
+let DATA = { "Oct 12 testing": {}, "Pitt shootout": PITT_DATA, "MI Competition": COMP_DATA };
 
 function rebuildOct12Data() {
   const out = {};
@@ -173,6 +188,11 @@ function lapRecordFor(state) {
   if (state.track === "Pitt shootout") {
     if (!pittSiteData) return null;
     const d = pittSiteData.drivers[state.driver];
+    return (d && d.runs[state.run]) || null;
+  }
+  if (state.track === "MI Competition") {
+    if (!compSiteData) return null;
+    const d = compSiteData.drivers[state.driver];
     return (d && d.runs[state.run]) || null;
   }
   return null;
@@ -238,7 +258,8 @@ function updateSeekInfo(key, rec, t) {
   const info = document.getElementById(`seekInfo-${key}`);
   if (!info) return;
   const dotChar = String.fromCharCode(183);
-  info.textContent = `t=${(t * rec.lap_time_s).toFixed(2)}s ${dotChar} ${sampleInterp(rec.series.speed, t).toFixed(1)} mph ${dotChar} throttle ${sampleInterp(rec.series.throttle, t).toFixed(0)}% ${dotChar} brake ${sampleInterp(rec.series.brake_f, t).toFixed(0)} psi`;
+  const brakeUnit = stateForKey(key).track === "MI Competition" ? "bar" : "psi";
+  info.textContent = `t=${(t * rec.lap_time_s).toFixed(2)}s ${dotChar} ${sampleInterp(rec.series.speed, t).toFixed(1)} mph ${dotChar} throttle ${sampleInterp(rec.series.throttle, t).toFixed(0)}% ${dotChar} brake ${sampleInterp(rec.series.brake_f, t).toFixed(0)} ${brakeUnit}`;
 }
 
 // Moves every card that shares this one's track/driver/run/lap to the
@@ -495,7 +516,8 @@ function applyAnimationFrame(key, rec, feature, t) {
       rect.style.fill = val < 0 ? "#c0392b" : (BAR_COLOR[feature.id] || "var(--gold)");
     }
     const txt = document.getElementById(`barText-${key}`);
-    if (txt) txt.textContent = `${val.toFixed(1)} ${feature.id === "throttle" ? "%" : "psi"}`;
+    const barUnit = feature.id === "throttle" ? "%" : (stateForKey(key).track === "MI Competition" ? "bar" : "psi");
+    if (txt) txt.textContent = `${val.toFixed(1)} ${barUnit}`;
   } else if (feature.view === "Wheel gauge + line") {
     const val = sampleInterp(rec.series.steer, effT);
     const rotate = clampT(val, -90, 90) * 180 - 90;
@@ -523,8 +545,8 @@ function applyAnimationFrame(key, rec, feature, t) {
     // scripts/export_site_data.py), so each of the 16 bands gets its own
     // real interpolated value at this instant, same as every other
     // channel.
-    if (feature.available) {
-      const sideKey = feature.id === "rr_ir" ? "rr" : "lr";
+    {
+      const sideKey = IR_CORNER_KEY[feature.id];
       const bandSeries = rec.series[`ir_${sideKey}`];
       const [lo, hi] = irScaleFor(sideKey, stateForKey(key).track);
       if (bandSeries) {
@@ -587,6 +609,11 @@ function seriesPolyline(series, x0, y0, w, h, range) {
 const FEATURES = [
   { id: "rr_ir", label: "Rear right IR", available: true, view: "IR quad box" },
   { id: "rl_ir", label: "Rear left IR", available: true, view: "IR quad box" },
+  // Only ever real on Michigan (the only car that logged front IR) --
+  // featureAvailableFor gates these per-track at the dropdown; every
+  // other call site (the card renderer, the map, live playback) already
+  // checks the actual record for a real ir_fr/ir_fl_bands key instead of
+  // this static flag, so a real record always wins over this default.
   { id: "fr_ir", label: "Front right IR", available: false, view: "IR quad box" },
   { id: "fl_ir", label: "Front left IR", available: false, view: "IR quad box" },
   { id: "lambda", label: "Exhaust lambda", available: true, view: "Gauge + line" },
@@ -607,6 +634,20 @@ const FEATURES = [
 ];
 
 function needsLapSplit(track) { return track === "Oct 12 testing"; }
+// Oct 12 and Michigan are both closed loops (start/finish is the same
+// point, so the map's wraparound-closing segment is real track geometry);
+// Pitt is point-to-point and never closes a loop.
+function isClosedLoopTrack(track) { return track === "Oct 12 testing" || track === "MI Competition"; }
+
+// Per-track availability on top of each feature's own default -- front IR
+// is only ever real on Michigan (the only car that logged it), and
+// suspension travel was never logged on Michigan's car at all (see
+// CLAUDE.md). Every other feature keeps its own static default.
+function featureAvailableFor(feature, track) {
+  if (feature.id === "fr_ir" || feature.id === "fl_ir") return track === "MI Competition";
+  if (feature.id.startsWith("susp_")) return track !== "MI Competition";
+  return feature.available;
+}
 
 function runOptionsFor(track, driver) {
   if (!track || !driver || !DATA[track][driver]) return [];
@@ -746,14 +787,23 @@ function quickDisplay(action) {
     comparisons.push({ ...candidate, featureLabel: FEATURES.find(f => f.id === fid)?.label || fid });
     return "c" + (comparisons.length - 1);
   };
-  if (action === "ir" || action === "heatmap") { add("rr_ir"); add("rl_ir"); }
-  else if (action === "susp") ["susp_fl", "susp_fr", "susp_rl", "susp_rr"].forEach(add);
+  if (action === "ir" || action === "heatmap") {
+    // Michigan logged all 4 corners, so the shortcut pulls in all 4 there;
+    // every other track only ever had rear IR sensors.
+    if (focus.track === "MI Competition") { add("rr_ir"); add("rl_ir"); add("fr_ir"); add("fl_ir"); }
+    else { add("rr_ir"); add("rl_ir"); }
+  }
+  else if (action === "susp") {
+    // Michigan never logged suspension travel at all, so this shortcut is
+    // a no-op there instead of adding 4 cards with nothing real behind them.
+    if (focus.track !== "MI Competition") ["susp_fl", "susp_fr", "susp_rl", "susp_rr"].forEach(add);
+  }
   else if (action === "gauge") add("speed");
   else if (action === "bar") add("throttle");
   else if (action === "scatter") add("gg");
   else if (action === "map") {
     const curFeature = FEATURES.find(f => f.id === focus.feature);
-    const fid = curFeature && curFeature.available ? curFeature.id : "rr_ir";
+    const fid = curFeature && featureAvailableFor(curFeature, focus.track) ? curFeature.id : "rr_ir";
     const key = add(fid);
     if (key) { hiddenPrimary[key] = true; hiddenTelemetry[key] = true; }
   } else if (action === "line") {
@@ -797,16 +847,23 @@ function metricsFor(state) {
   const rec = lapRecordFor(state);
   if (!rec) return null;
   const m = rec.metrics;
-  return [
+  // Michigan's own logger reads brake pressure in bar, not psi like Oct
+  // 12/Pitt (see CLAUDE.md / CHANNEL_RANGE_BY_TRACK's comment) -- same
+  // column names, genuinely different unit, so the stat label has to
+  // follow the track, not stay hardcoded.
+  const brakeUnit = state.track === "MI Competition" ? "bar" : "psi";
+  const all = [
     { id: "laptime", name: "Lap time", unit: "s", single: true, peak: rec.lap_time_s },
     { id: "distance", name: "Distance traveled", unit: "mi", single: true, peak: rec.distance_mi },
     { id: "speed", name: "speed", unit: "mph", ...m.speed },
     { id: "rrtemp", name: "RR temp", unit: "F", ...m.rrtemp },
     { id: "rltemp", name: "RL temp", unit: "F", ...m.rltemp },
+    { id: "lftemp", name: "LF temp", unit: "F", ...m.lftemp },
+    { id: "rftemp", name: "RF temp", unit: "F", ...m.rftemp },
     { id: "latg", name: "lateral g", unit: "g", ...m.latg },
     { id: "longg", name: "longitudinal g", unit: "g", ...m.longg },
-    { id: "frontbrake", name: "front brake pressure", unit: "psi", ...m.frontbrake },
-    { id: "rearbrake", name: "rear brake pressure", unit: "psi", ...m.rearbrake },
+    { id: "frontbrake", name: "front brake pressure", unit: brakeUnit, ...m.frontbrake },
+    { id: "rearbrake", name: "rear brake pressure", unit: brakeUnit, ...m.rearbrake },
     { id: "steer", name: "steering angle", unit: "deg", ...m.steer },
     { id: "rpm", name: "RPM", unit: "", ...m.rpm },
     { id: "throttle", name: "throttle", unit: "%", ...m.throttle },
@@ -815,6 +872,11 @@ function metricsFor(state) {
     { id: "frontsusp", name: "front suspension travel", unit: "in", ...m.frontsusp },
     { id: "rearsusp", name: "rear suspension travel", unit: "in", ...m.rearsusp }
   ];
+  // Michigan's competition car has front IR but no suspension logging,
+  // Oct 12/Pitt are the reverse -- rather than fabricate a stat, drop any
+  // row this dataset genuinely has nothing behind (no peak computed for
+  // it at all), instead of showing "undefined".
+  return all.filter(stat => stat.single ? stat.peak !== undefined : stat.peak !== undefined || stat.mean !== undefined);
 }
 
 // Which card the Suggestions panel currently reflects. Set whenever you
@@ -1208,7 +1270,7 @@ function fieldsHtml(state, idx) {
     <div class="field">
       <label class="tiny">Feature</label>
       <div class="row2">
-        <select onchange="setField('${prefix}','feature',this.value)" ${(showLap?!state.lap:!state.run)?"disabled":""}>${buildSelect(FEATURES.filter(f=>f.available), state.feature, "-- choose --")}</select>
+        <select onchange="setField('${prefix}','feature',this.value)" ${(showLap?!state.lap:!state.run)?"disabled":""}>${buildSelect(FEATURES.filter(f=>featureAvailableFor(f, state.track)).map(f=>({...f, available: true})), state.feature, "-- choose --")}</select>
         ${holdBox("feature")}
       </div>
     </div>
@@ -1235,6 +1297,14 @@ const IR_BAND_COLORS = ["#000000","#330000","#660000","#990000","#cc0000","#ff00
 // per-side 1st-99th-percentile range for every dataset. Easier to read
 // across runs/tracks when the same color always means the same temp.
 const IR_TEMP_SCALE = [80, 225];
+// Only Michigan's competition car logged all 4 corners -- Oct 12/Pitt
+// only ever had rear IR. One shared map from feature id to the lowercase
+// series/day_scale key every corner uses, so adding front IR support
+// didn't mean hunting down a separate rr_ir/rl_ir-only ternary at every
+// call site.
+// Values match the real JSON key convention (side-letter first: LF/RF/LR/RR,
+// e.g. rear-left is "lr" not "rl") -- not the feature id's own word order.
+const IR_CORNER_KEY = { rr_ir: "rr", rl_ir: "lr", fr_ir: "rf", fl_ir: "lf" };
 const IR_OVER_COLOR = "#00e5ff";   // hotter than this run's 99th percentile
 const IR_UNDER_COLOR = "#0033a0";  // colder than this run's 1st percentile
 const IR_UNDER_PATTERN = `repeating-linear-gradient(45deg,#000,#000 2px,${IR_UNDER_COLOR} 2px,${IR_UNDER_COLOR} 4px)`;
@@ -1249,9 +1319,14 @@ const IR_UNDER_PATTERN = `repeating-linear-gradient(45deg,#000,#000 2px,${IR_UND
 // cards on screen -- see the "Standardize range" toggle in render().
 let irStandardize = true;
 let lastIrCardCount = 0; // set fresh at the top of every render() -- see the IR toggle in featureCardHtml's control row
+function datasetFor(track) {
+  if (track === "Pitt shootout") return pittSiteData;
+  if (track === "MI Competition") return compSiteData;
+  return siteData;
+}
 function irScaleFor(sideKey, track) {
   if (irStandardize) return IR_TEMP_SCALE;
-  const dataset = track === "Pitt shootout" ? pittSiteData : siteData;
+  const dataset = datasetFor(track);
   const perSide = dataset && dataset.day_scale && dataset.day_scale[sideKey.toUpperCase()];
   return perSide || IR_TEMP_SCALE;
 }
@@ -1401,8 +1476,8 @@ const MAP_COLOR_STOPS = ["#1a9641", "#a6d96a", "#ffffbf", "#fdae61", "#d7191c"];
 // single representative reading, not a fabricated one, since it is a
 // real average of this lap's own real sensors.
 function featureSeriesFor(rec, featureId) {
-  if (featureId === "rr_ir" || featureId === "rl_ir") {
-    const bands = rec.series[featureId === "rr_ir" ? "ir_rr" : "ir_lr"];
+  if (IR_CORNER_KEY[featureId]) {
+    const bands = rec.series[`ir_${IR_CORNER_KEY[featureId]}`];
     if (!bands || !bands.length) return null;
     const n = bands[0].length;
     const avg = [];
@@ -1454,7 +1529,7 @@ function lapMapHtml(rec, key, closedLoop, featureId, track) {
       <p class="tiny" style="text-align:center;color:#777;margin-top:-4px">lap map (schematic, no GPS data)</p>`;
   }
 
-  const isIR = featureId === "rr_ir" || featureId === "rl_ir";
+  const isIR = !!IR_CORNER_KEY[featureId];
   const series = featureId ? featureSeriesFor(rec, featureId) : null;
   const fullN = rec.gps_path.length;
   // Zoomed to one sector: only that stretch of real indices (closedLoop's
@@ -1471,7 +1546,7 @@ function lapMapHtml(rec, key, closedLoop, featureId, track) {
   if (series && series.length) {
     let lo, hi;
     if (isIR) {
-      [lo, hi] = irScaleFor(featureId === "rr_ir" ? "rr" : "lr", track);
+      [lo, hi] = irScaleFor(IR_CORNER_KEY[featureId], track);
     } else {
       [lo, hi] = rangeFor(featureId, track);
     }
@@ -1639,6 +1714,7 @@ function telemetryStripHtml(rec, key) {
   const brake = brakeSeries ? seriesPolyline(brakeSeries, 0, CHART_PAD, CHART_W, CHART_H) : "0,60 20,57 40,27 60,55 80,59 100,22 120,58 140,55 160,25 180,57 200,59 220,29 240,55 260,23 280,53";
   const startLabel = sector === "all" ? "Lap start" : `Sector ${sector} start`;
   const endLabel = sector === "all" ? "Lap end" : `Sector ${sector} end`;
+  const brakeUnit = key && stateForKey(key) && stateForKey(key).track === "MI Competition" ? "bar" : "psi";
   return `<div style="margin-top:8px" ${rec ? `onpointerdown="startTelemetryDrag(event,'${key}')" style="cursor:crosshair;margin-top:8px"` : ""} title="${rec ? "Click or drag anywhere on the telemetry to scrub" : ""}">
       <svg width="100%" height="${CHART_VIEWBOX_H}" viewBox="-40 0 320 ${CHART_VIEWBOX_H}" preserveAspectRatio="none">
         ${telemetryGridHtml()}
@@ -1646,7 +1722,7 @@ function telemetryStripHtml(rec, key) {
         <polyline points="${throttle}" fill="none" style="stroke:var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         <polyline points="${brake}" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
-      <div style="display:flex;justify-content:space-between;font-size:9px;color:#888"><span>${startLabel}</span><span style="color:var(--gold)">&#9644; Throttle %${rec?"":" (placeholder)"}</span><span style="color:var(--accent)">&#9644; Front brake psi</span><span>${endLabel}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:9px;color:#888"><span>${startLabel}</span><span style="color:var(--gold)">&#9644; Throttle %${rec?"":" (placeholder)"}</span><span style="color:var(--accent)">&#9644; Front brake ${brakeUnit}</span><span>${endLabel}</span></div>
     </div>`;
 }
 
@@ -1703,6 +1779,16 @@ const CHANNEL_RANGE_BY_TRACK = {
     throttle: [0, 100], brake_f: [-50, 1000], brake_r: [-50, 1100],
     steer: [-112, 112], latg: [-2, 2], longg: [-1.5, 1.5],
     susp_fl: [-2, 2], susp_fr: [-2, 2], susp_rl: [-2, 2], susp_rr: [-2, 2]
+  },
+  // Michigan's own logger reads brake pressure in bar, not psi like the
+  // other two tracks' loggers (see CLAUDE.md) -- real recorded range here
+  // is about -0.7..36 bar, nothing like the hundreds-of-psi scale above,
+  // so these two are a different unit entirely, not just a smaller number.
+  // No susp_* entries: this car never logged shock travel at all.
+  "MI Competition": {
+    lambda: [0.5, 2.7], speed: [0, 70], rpm: [0, 11000], coolant: [50, 215],
+    throttle: [0, 100], brake_f: [-5, 40], brake_r: [-5, 30],
+    steer: [-65, 105], latg: [-2, 2], longg: [-1, 1]
   }
 };
 // Falls back to Oct 12's ranges for the placeholder/no-selection state
@@ -1720,19 +1806,24 @@ const BAR_COLOR = { throttle: "var(--gold)", brake_f: "var(--gold)", brake_r: "v
 // 100 psi (brake channels only -- throttle is a plain 0-100% bar), and
 // dips the bar below the line in red when the real reading is negative.
 function barSvgInner(featureId, rec, key) {
-  const range = rangeFor(featureId, stateForKey(key).track);
+  const track = stateForKey(key).track;
+  const range = rangeFor(featureId, track);
   const metricKey = METRIC_KEY_FOR_FEATURE[featureId];
   const val = rec ? rec.metrics[metricKey].peak : 0;
-  const unit = featureId === "throttle" ? "%" : "psi";
-  const isPsi = unit === "psi";
+  // Michigan's own logger reads brake pressure in bar, not psi like Oct
+  // 12/Pitt -- same feature ids, genuinely different unit and scale, so
+  // both the label and the tick spacing have to follow the track.
+  const isBrakeFeature = featureId === "brake_f" || featureId === "brake_r";
+  const unit = featureId === "throttle" ? "%" : (track === "MI Competition" ? "bar" : "psi");
+  const tickStep = track === "MI Competition" ? 10 : 100;
   const zeroY = 130 - clampT(0, range[0], range[1]) * 120;
   const valY = 130 - clampT(val, range[0], range[1]) * 120;
   const barTop = Math.min(zeroY, valY), barH = Math.abs(zeroY - valY) || 0.01;
   const barColor = val < 0 ? "#c0392b" : (BAR_COLOR[featureId] || "var(--gold)");
   let ticks = "";
-  if (isPsi) {
+  if (isBrakeFeature) {
     const lines = [];
-    for (let v = Math.ceil(range[0] / 100) * 100; v <= range[1]; v += 100) {
+    for (let v = Math.ceil(range[0] / tickStep) * tickStep; v <= range[1]; v += tickStep) {
       const y = 130 - clampT(v, range[0], range[1]) * 120;
       lines.push(`<line x1="51" y1="${y.toFixed(1)}" x2="57" y2="${y.toFixed(1)}" stroke="var(--text-2)" stroke-width="1.5"/><text x="61" y="${y.toFixed(1)}" font-size="8" fill="var(--text-2)" dominant-baseline="middle">${v}</text>`);
     }
@@ -1854,7 +1945,7 @@ function suspComboCardHtml(items, rec) {
       </div>
       <div style="display:flex;gap:6px;align-items:flex-start">
         <div style="flex:1.3;min-width:0;max-width:260px">${figures}</div>
-        <div id="mapwrap-${groupKey}" style="flex:1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing", first.feature, first.track)}</div>
+        <div id="mapwrap-${groupKey}" style="flex:1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, isClosedLoopTrack(first.track), first.feature, first.track)}</div>
       </div>
       <div id="graphwrap-${groupKey}" style="display:${hiddenGraph[groupKey] ? "none" : ""}">${graph}</div>
       <div id="telemetrywrap-${groupKey}" style="display:${hiddenTelemetry[groupKey] ? "none" : ""}">${telemetryStripHtml(rec, groupKey)}</div>
@@ -1875,9 +1966,10 @@ function brakeComboCardHtml(items, rec) {
       <p class="tiny" style="text-align:center;font-weight:600">${i.state.feature === "brake_f" ? "Front" : "Rear"}</p>
     </div>`).join("");
   const hideBoxes = [front, rear].map(i => `<label class="ctrl-label"><input type="checkbox" ${hiddenPrimary[i.cardKey] ? "checked" : ""} onchange="toggleHidePrimary('${i.cardKey}')">Hide ${i.state.feature === "brake_f" ? "front" : "rear"} bar</label>`).join("");
+  const brakeUnit = items[0].state.track === "MI Competition" ? "bar" : "psi";
   const lines = [
-    { series: rec ? rec.series.brake_f : null, color: "var(--gold)", label: "Front brake psi" },
-    { series: rec ? rec.series.brake_r : null, color: "var(--accent)", label: "Rear brake psi" }
+    { series: rec ? rec.series.brake_f : null, color: "var(--gold)", label: `Front brake ${brakeUnit}` },
+    { series: rec ? rec.series.brake_r : null, color: "var(--accent)", label: `Rear brake ${brakeUnit}` }
   ];
   const graph = miniChartHtml(lines, undefined, groupKey);
   const first = items[0].state;
@@ -1897,7 +1989,7 @@ function brakeComboCardHtml(items, rec) {
       </div>
       <div style="display:flex;gap:8px;align-items:flex-start">
         <div style="flex:1;min-width:0;display:flex;gap:8px;justify-content:center">${bars}</div>
-        <div id="mapwrap-${groupKey}" style="flex:1.1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, first.track === "Oct 12 testing", first.feature, first.track)}</div>
+        <div id="mapwrap-${groupKey}" style="flex:1.1;min-width:0;display:${hiddenMap[groupKey] ? "none" : ""}">${lapMapHtml(rec, groupKey, isClosedLoopTrack(first.track), first.feature, first.track)}</div>
       </div>
       <div id="graphwrap-${groupKey}" style="display:${hiddenGraph[groupKey] ? "none" : ""}">${graph}</div>
       <div id="telemetrywrap-${groupKey}" style="display:${hiddenTelemetry[groupKey] ? "none" : ""}">${telemetryStripHtml(rec, groupKey)}</div>
@@ -1963,10 +2055,14 @@ const VIEW_RENDERERS = {
   "IR quad box": (ctx) => {
     const labelMap = { rr_ir: "RR", rl_ir: "RL", fr_ir: "FR", fl_ir: "FL" };
     const corner = labelMap[ctx.feature.id];
-    if (!ctx.feature.available) return irPanelHtml(corner, false);
-    const sideKey = ctx.feature.id === "rr_ir" ? "RR" : "LR";
-    const bands = ctx.rec ? ctx.rec[`ir_${sideKey.toLowerCase()}_bands`] : Array(16).fill(0);
-    return irPanelHtml(corner, true, bands, irScaleFor(sideKey, ctx.track), ctx.key);
+    const sideKey = IR_CORNER_KEY[ctx.feature.id];
+    const bandsKey = `ir_${sideKey}_bands`;
+    // Whether this corner is real depends on the actual record, not a
+    // static per-feature flag -- Michigan logged all 4 corners, Oct 12/
+    // Pitt only ever logged the rears, so the same fr_ir/fl_ir feature
+    // shows real data on one track and "No IR sensor logged" on another.
+    if (!ctx.rec || !ctx.rec[bandsKey]) return irPanelHtml(corner, false);
+    return irPanelHtml(corner, true, ctx.rec[bandsKey], irScaleFor(sideKey, ctx.track), ctx.key);
   },
   "Gauge + line": (ctx) => {
     const range = rangeFor(ctx.feature.id, ctx.track);
@@ -2343,7 +2439,7 @@ function featureCardHtml(state, key) {
   // that the old spot overhung the card border and wasn't anywhere near
   // the rest of this card's own controls. Shows on every IR card once
   // 2+ are on screen, since it's a shared (not per-card) setting.
-  const isIrCard = feature.id === "rr_ir" || feature.id === "rl_ir";
+  const isIrCard = !!IR_CORNER_KEY[feature.id];
   const irToggle = isIrCard && lastIrCardCount >= 2
     ? `<button onclick="toggleIrStandardize()" class="ctrl-label" style="border:1px solid var(--border);background:none;color:var(--text);cursor:pointer;border-radius:4px;padding:1px 8px" title="Switch between one fixed 80-225F scale for every IR panel, and each tire's own per-day range">${irStandardize ? "Standardized range: ON" : "Standardized range: OFF (per-tire)"}</button>`
     : "";
@@ -2370,7 +2466,7 @@ function featureCardHtml(state, key) {
         <div id="primarywrap-${key}" style="flex:1;min-width:0;display:${hiddenPrimary[key]?"none":""}">
           <div id="primary-${key}">${primary}</div>
         </div>
-        <div id="mapwrap-${key}" style="flex:1.1;min-width:0;display:${hiddenMap[key]?"none":""}">${lapMapHtml(rec, key, state.track === "Oct 12 testing", state.feature, state.track)}</div>
+        <div id="mapwrap-${key}" style="flex:1.1;min-width:0;display:${hiddenMap[key]?"none":""}">${lapMapHtml(rec, key, isClosedLoopTrack(state.track), state.feature, state.track)}</div>
       </div>
       ${hasGraph ? `<div id="graphwrap-${key}" style="display:${hiddenGraph[key]?"none":"flex"};justify-content:center;max-width:${graphExpanded[key]?"100%":"480px"};margin:0 auto"><div style="flex:1">${graph}</div></div>` : ""}
       <div id="telemetrywrap-${key}" style="display:${hiddenTelemetry[key]?"none":""}">${telemetryStripHtml(rec, key)}</div>
@@ -2482,7 +2578,7 @@ function render() {
     // as a param) so it can sit right in the IR card's own control row,
     // next to Hide map/Hide telemetry, instead of floating in the Main
     // View heading where it used to overhang the card border.
-    lastIrCardCount = allItems.filter(item => item.state.feature === "rr_ir" || item.state.feature === "rl_ir").length;
+    lastIrCardCount = allItems.filter(item => IR_CORNER_KEY[item.state.feature]).length;
 
     const seenSuspLapKeys = new Set();
     const seenBrakeLapKeys = new Set();
@@ -2657,6 +2753,14 @@ fetch("pitt_site_data.json")
   .then(r => r.json())
   .then(d => { pittSiteData = d; if (loggedIn) render(); })
   .catch(() => { /* data file missing; Pitt cards stay on placeholder shapes */ });
+
+// Michigan's driver/run list (COMP_DATA) is already real, same as Pitt's
+// -- this fetch only has to arrive before cards can show real metrics/
+// IR/GPS for Michigan.
+fetch("comp_site_data.json")
+  .then(r => r.json())
+  .then(d => { compSiteData = d; if (loggedIn) render(); })
+  .catch(() => { /* data file missing; Michigan cards stay on placeholder shapes */ });
 </script>
 
 </body></html>
