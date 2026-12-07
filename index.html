@@ -10,6 +10,8 @@
   --gold:#a9792c; --gold-bg:#faf1df;
   --chip-bg:#eef1ea;
   --ui-font:"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --feature-font:"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --graph-font:"Segoe UI","Helvetica Neue",Arial,sans-serif;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -263,17 +265,43 @@ function updateSeekInfo(key, rec, t) {
   info.textContent = `t=${(t * rec.lap_time_s).toFixed(2)}s ${dotChar} ${sampleInterp(rec.series.speed, t).toFixed(1)} mph ${dotChar} throttle ${sampleInterp(rec.series.throttle, t).toFixed(0)}% ${dotChar} brake ${sampleInterp(rec.series.brake_f, t).toFixed(0)} ${brakeUnit}`;
 }
 
-// Moves every card that shares this one's track/driver/run/lap to the
-// same instant t, each using its own feature so the gauge/bar/wheel/dot
-// that's actually on screen for that card updates, not just the card
-// that was clicked.
+// "Sync All" groups every displayed card together (see syncLaps below),
+// regardless of whether they're really the same lap -- cross-lap cards
+// lined up on purpose so comparing two different drivers/runs side by
+// side can play/scrub together. null means no such group is active right
+// now, in which case everything falls back to the real same-lap siblings
+// (siblingKeys), same as always.
+let syncGroup = null;
+
+// Figures out which other cards a direct seek on this card should carry
+// along. If this card is still part of an active Sync All group, a direct
+// seek is exactly the signal that the user is now working with just this
+// one card -- so it leaves the group (taking only itself out, nobody
+// else) instead of dragging its former groupmates along too. There's no
+// separate "Unsync" button for this on purpose (Kevin, 2026-12-07): simply
+// touching a specific card is what detaches it.
+function seekTargetsFor(key) {
+  if (syncGroup && syncGroup.has(key)) {
+    syncGroup.delete(key);
+    return [key];
+  }
+  return siblingKeys(key);
+}
+
+// Moves every card in the seek target set to the same instant t, each
+// using its own feature AND its own real lap record (a cross-lap sync
+// group's members don't share one rec the way true same-lap siblings do)
+// so the gauge/bar/wheel/dot that's actually on screen for that card
+// updates, not just the card that was clicked.
 function seekAllTo(key, rec, t) {
-  siblingKeys(key).forEach(k => {
+  seekTargetsFor(key).forEach(k => {
     stopAnimation(k);
     const st = stateForKey(k);
+    const kRec = k === key ? rec : lapRecordFor(st);
+    if (!kRec) return;
     const feature = FEATURES.find(f => f.id === st.feature);
-    applyAnimationFrame(k, rec, feature, t);
-    updateSeekInfo(k, rec, t);
+    applyAnimationFrame(k, kRec, feature, t);
+    updateSeekInfo(k, kRec, t);
   });
 }
 
@@ -428,7 +456,10 @@ function togglePlay(key) {
   const rec = lapRecordFor(state);
   if (!rec) return; // nothing real to play for this track/selection yet
   setFocusedKey(key);
-  const keys = siblingKeys(key); // same real lap, so they all play in lockstep
+  // Pressing Play (unlike a direct seek) never detaches anything -- it just
+  // reads whichever group is currently active, Sync All's cross-lap group
+  // if this card is still in one, otherwise the real same-lap siblings.
+  const keys = (syncGroup && syncGroup.has(key)) ? Array.from(syncGroup) : siblingKeys(key);
   // When this card has a sector selected, play is confined to just that
   // sector's own real time range instead of the whole lap -- the sector's
   // own slice of real lap-time decides both how long playback runs and
@@ -454,8 +485,11 @@ function togglePlay(key) {
     const localT = Math.min(1, Math.max(0, (now - start) / durationMs));
     const t = sLo + localT * sectorSpan; // real full-lap fraction, confined to this sector
     keys.forEach(k => {
-      const feature = FEATURES.find(f => f.id === stateForKey(k).feature);
-      applyAnimationFrame(k, rec, feature, t);
+      const st = stateForKey(k);
+      const kRec = k === key ? rec : lapRecordFor(st);
+      if (!kRec) return;
+      const feature = FEATURES.find(f => f.id === st.feature);
+      applyAnimationFrame(k, kRec, feature, t);
     });
     // Stops exactly at the sector's own end instead of continuing on into
     // the rest of the lap.
@@ -1052,10 +1086,20 @@ let symbologyTab = "map";
 function toggleSymbology() { symbologyOpen = !symbologyOpen; renderTools(); }
 function setSymbologyTab(tab) { symbologyTab = tab; renderTools(); }
 
+// Ten of the most commonly used fonts (Kevin's 2026-12-07 ask, up from 3) --
+// every one is a real font already installed on Windows/Mac by default, so
+// no webfont loading is needed for any of these to actually render.
 const UI_FONTS = {
-  default: { label: "System default", family: '"Segoe UI","Helvetica Neue",Arial,sans-serif' },
+  default: { label: "Segoe UI (default)", family: '"Segoe UI","Helvetica Neue",Arial,sans-serif' },
   arial: { label: "Arial", family: "Arial, Helvetica, sans-serif" },
-  verdana: { label: "Verdana", family: "Verdana, Geneva, sans-serif" }
+  helvetica: { label: "Helvetica", family: "Helvetica, Arial, sans-serif" },
+  timesNewRoman: { label: "Times New Roman", family: '"Times New Roman", Times, serif' },
+  georgia: { label: "Georgia", family: 'Georgia, "Times New Roman", serif' },
+  verdana: { label: "Verdana", family: "Verdana, Geneva, sans-serif" },
+  tahoma: { label: "Tahoma", family: "Tahoma, Geneva, sans-serif" },
+  trebuchet: { label: "Trebuchet MS", family: '"Trebuchet MS", Helvetica, sans-serif' },
+  courierNew: { label: "Courier New", family: '"Courier New", Courier, monospace' },
+  calibri: { label: "Calibri", family: "Calibri, Candara, Segoe, sans-serif" }
 };
 let uiFont = "default";
 function applyUiFont(name) {
@@ -1063,12 +1107,73 @@ function applyUiFont(name) {
   document.documentElement.style.setProperty("--ui-font", UI_FONTS[name].family);
   renderTools();
 }
-const UI_TEXT_SIZES = { small: "93%", normal: "100%", large: "113%" };
-let uiTextSize = "normal";
-function applyUiTextSize(name) {
-  uiTextSize = name;
-  document.documentElement.style.fontSize = UI_TEXT_SIZES[name];
+// Text size is a plain number (percent of normal), not a small/normal/large
+// word picker -- Kevin's 2026-12-07 ask. 100 is today's default look.
+let uiTextSize = 100;
+function applyUiTextSize(value) {
+  uiTextSize = Math.max(50, Math.min(200, Math.round(Number(value)) || 100));
+  document.documentElement.style.fontSize = uiTextSize + "%";
   renderTools();
+}
+
+// Feature panels (gauges, bars, wheel, shock/tire diagram) and chart lines
+// (telemetry strip, per-feature mini charts) each get their own independent
+// font/text-size/color, separate from Map's. All three default to exactly
+// today's look (system font, 100% size, the existing gold/accent colors) so
+// nothing changes on screen until someone actually opens a tab and picks a
+// different option -- Kevin's 2026-12-07 ask, framed around an eventual
+// share feature where a viewer might want their own look.
+const FEATURE_COLOR_OPTIONS = {
+  default: { label: "Default (text color)", text: "var(--text)" },
+  blue: { label: "Blue", text: "#3b82f6" },
+  green: { label: "Green", text: "#22c55e" },
+  red: { label: "Red", text: "#ef4444" },
+  purple: { label: "Purple", text: "#a855f7" },
+  orange: { label: "Orange", text: "#f97316" }
+};
+let featureSymbology = { font: "default", textSize: 100, color: "default" };
+function applyFeatureFont(name) {
+  featureSymbology.font = name;
+  document.documentElement.style.setProperty("--feature-font", UI_FONTS[name].family);
+  renderTools();
+}
+function applyFeatureTextSize(value) {
+  featureSymbology.textSize = Math.max(50, Math.min(200, Math.round(Number(value)) || 100));
+  render(); renderTools(); // font-size is baked into the SVG attribute at render time, not CSS -- needs a real re-render
+}
+function applyFeatureColor(name) {
+  featureSymbology.color = name;
+  render(); renderTools();
+}
+// Returns the font-size/fill/font-family bits for one of the live-updating
+// numeric readouts (needle/bar/wheel/shock text), scaled off featureSymbology
+// instead of a hardcoded size, so the Feature text-size control actually
+// reaches the numbers that update as the car drives -- Kevin's 2026-12-07
+// bug report ("the numerical data underneath... does not work").
+function featureTextAttrs(baseSize) {
+  const size = (baseSize * (featureSymbology.textSize / 100)).toFixed(1);
+  return `font-size="${size}" fill="${FEATURE_COLOR_OPTIONS[featureSymbology.color].text}" style="font-family:var(--feature-font)"`;
+}
+
+const GRAPH_COLOR_OPTIONS = {
+  default: { label: "Default (gold/accent)", primary: "var(--gold)", secondary: "var(--accent)" },
+  blueOrange: { label: "Blue / Orange", primary: "#3b82f6", secondary: "#f97316" },
+  greenPurple: { label: "Green / Purple", primary: "#22c55e", secondary: "#a855f7" },
+  redTeal: { label: "Red / Teal", primary: "#ef4444", secondary: "#14b8a6" }
+};
+let graphSymbology = { font: "default", textSize: 100, color: "default" };
+function applyGraphFont(name) {
+  graphSymbology.font = name;
+  document.documentElement.style.setProperty("--graph-font", UI_FONTS[name].family);
+  renderTools();
+}
+function applyGraphTextSize(value) {
+  graphSymbology.textSize = Math.max(50, Math.min(200, Math.round(Number(value)) || 100));
+  render(); renderTools();
+}
+function applyGraphColor(name) {
+  graphSymbology.color = name;
+  render(); renderTools();
 }
 
 function renderTools() {
@@ -1097,17 +1202,32 @@ function renderTools() {
         ${rampPreview(MAP_COLOR_RAMPS[mapColorRamp].stops)}
         <span class="tiny" style="color:var(--text-3);flex-basis:100%">Colors the lap map by whichever feature is focused (speed, brake pressure, etc) -- the same 3 ColorBrewer ramps ArcGIS Pro's own ramp gallery ships. IR tire-temp panels keep their own fixed hot scale (black-to-white, per spec) regardless of this.</span>
         <label class="tiny" style="white-space:nowrap;margin-top:6px">Font</label>
-        <select style="width:120px" onchange="applyUiFont(this.value)">${Object.entries(UI_FONTS).map(([id,f]) => `<option value="${id}" ${id===uiFont?"selected":""}>${f.label}</option>`).join("")}</select>
+        <select style="width:150px" onchange="applyUiFont(this.value)">${Object.entries(UI_FONTS).map(([id,f]) => `<option value="${id}" ${id===uiFont?"selected":""}>${f.label}</option>`).join("")}</select>
         <label class="tiny" style="white-space:nowrap;margin-left:8px">Text size</label>
-        <select style="width:100px" onchange="applyUiTextSize(this.value)">
-          <option value="small" ${uiTextSize==="small"?"selected":""}>Small</option>
-          <option value="normal" ${uiTextSize==="normal"?"selected":""}>Normal</option>
-          <option value="large" ${uiTextSize==="large"?"selected":""}>Large</option>
-        </select>
+        <input type="number" min="50" max="200" step="5" value="${uiTextSize}" style="width:64px" onchange="applyUiTextSize(this.value)">
+        <span class="tiny">%</span>
         <span class="tiny" style="color:var(--text-3);flex-basis:100%">Applies site-wide (body text and controls); headings keep their own condensed display face either way.</span>
       </div>`;
-    const featureSymbologyHtml = `<span class="tiny" style="color:var(--text-3)">Feature panels (gauges, bars, G-G target, suspension) follow the Color selection palette above -- no separate ramp here yet.</span>`;
-    const graphSymbologyHtml = `<span class="tiny" style="color:var(--text-3)">Chart lines (throttle/brake telemetry, per-feature mini charts) also follow the Color selection palette above -- gold/accent, same as everywhere else.</span>`;
+    const featureSymbologyHtml = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <label class="tiny" style="white-space:nowrap">Number color</label>
+        <select style="width:170px" onchange="applyFeatureColor(this.value)">${Object.entries(FEATURE_COLOR_OPTIONS).map(([id,c]) => `<option value="${id}" ${id===featureSymbology.color?"selected":""}>${c.label}</option>`).join("")}</select>
+        <label class="tiny" style="white-space:nowrap;margin-left:8px">Font</label>
+        <select style="width:150px" onchange="applyFeatureFont(this.value)">${Object.entries(UI_FONTS).map(([id,f]) => `<option value="${id}" ${id===featureSymbology.font?"selected":""}>${f.label}</option>`).join("")}</select>
+        <label class="tiny" style="white-space:nowrap;margin-left:8px">Text size</label>
+        <input type="number" min="50" max="200" step="5" value="${featureSymbology.textSize}" style="width:64px" onchange="applyFeatureTextSize(this.value)">
+        <span class="tiny">%</span>
+        <span class="tiny" style="color:var(--text-3);flex-basis:100%">Colors and sizes the live numbers on the gauge, bar, wheel and shock/tire panels -- the ones that update as the car drives. Defaults match today's look exactly; change these only if sharing with someone who wants their own.</span>
+      </div>`;
+    const graphSymbologyHtml = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <label class="tiny" style="white-space:nowrap">Line colors</label>
+        <select style="width:170px" onchange="applyGraphColor(this.value)">${Object.entries(GRAPH_COLOR_OPTIONS).map(([id,c]) => `<option value="${id}" ${id===graphSymbology.color?"selected":""}>${c.label}</option>`).join("")}</select>
+        <label class="tiny" style="white-space:nowrap;margin-left:8px">Font</label>
+        <select style="width:150px" onchange="applyGraphFont(this.value)">${Object.entries(UI_FONTS).map(([id,f]) => `<option value="${id}" ${id===graphSymbology.font?"selected":""}>${f.label}</option>`).join("")}</select>
+        <label class="tiny" style="white-space:nowrap;margin-left:8px">Text size</label>
+        <input type="number" min="50" max="200" step="5" value="${graphSymbology.textSize}" style="width:64px" onchange="applyGraphTextSize(this.value)">
+        <span class="tiny">%</span>
+        <span class="tiny" style="color:var(--text-3);flex-basis:100%">Colors and sizes the throttle/brake telemetry strip and per-feature mini chart lines/labels. Defaults match today's look exactly (gold throttle, accent brake).</span>
+      </div>`;
     const symbologyPanel = symbologyOpen ? `<div style="flex-basis:100%;margin-top:8px;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--chip-bg)">
         <div style="display:flex;gap:6px;margin-bottom:8px">${symbologyTabBtn("map","Map")}${symbologyTabBtn("feature","Feature")}${symbologyTabBtn("graph","Graph")}</div>
         ${symbologyTab === "map" ? mapSymbologyHtml : symbologyTab === "feature" ? featureSymbologyHtml : graphSymbologyHtml}
@@ -1226,16 +1346,19 @@ function playAll() {
 }
 
 // Snaps every displayed feature (whatever real lap it belongs to) to the
-// same fraction-through-the-lap as the most recently focused card, so a
-// play pressed afterward on any of them picks up the rest of its own lap
-// from that shared position.
+// same fraction-through-the-lap as the most recently focused card, AND
+// makes that the active sync group -- every currently displayed card,
+// cross-lap or not, moves together from here on (via Play or a seek on
+// whichever card is still in the group) until a direct seek on one of
+// them detaches it (see seekTargetsFor above).
 function syncLaps() {
   const focus = focusedKey && stateForKey(focusedKey) ? focusedKey : null;
   const t = focus ? (currentT[focus] || 0) : 0;
-  allCardKeys().forEach(k => {
+  const keys = allCardKeys().filter(k => lapRecordFor(stateForKey(k)));
+  syncGroup = new Set(keys);
+  keys.forEach(k => {
     const state = stateForKey(k);
     const rec = lapRecordFor(state);
-    if (!rec) return;
     stopAnimation(k);
     const feature = FEATURES.find(f => f.id === state.feature);
     applyAnimationFrame(k, rec, feature, t);
@@ -1250,6 +1373,7 @@ function resetAll() {
   expanded = "new";
   dupWarning = false;
   focusedKey = null;
+  syncGroup = null;
   pushHistory();
   render();
   renderTools();
@@ -1746,9 +1870,10 @@ function telemetryGridHtml() {
   // Percent labels sit in a reserved left gutter outside the plotted
   // area (viewBox starts at x=-40) instead of floating on top of the
   // lines, so they read clean instead of overlapping the chart.
+  const gridFontSize = (8 * (graphSymbology.textSize / 100)).toFixed(1);
   const hLines = [100, 75, 50, 25, 0].map(pct => {
     const y = CHART_PAD + (100 - pct) / 100 * CHART_H;
-    return `<line x1="0" y1="${y}" x2="${CHART_W}" y2="${y}" stroke="#5c6470" stroke-width="1"/><text x="-8" y="${y}" font-size="8" fill="#8a919c" text-anchor="end" dominant-baseline="middle">${pct}%</text>`;
+    return `<line x1="0" y1="${y}" x2="${CHART_W}" y2="${y}" stroke="#5c6470" stroke-width="1"/><text x="-8" y="${y}" font-size="${gridFontSize}" fill="#8a919c" text-anchor="end" dominant-baseline="middle" style="font-family:var(--graph-font)">${pct}%</text>`;
   }).join("");
   const vLines = [CHART_W / 4, CHART_W / 2, CHART_W * 3 / 4].map(x => `<line x1="${x}" y1="${CHART_PAD}" x2="${x}" y2="${CHART_PAD + CHART_H}" stroke="#5c6470" stroke-width="1" stroke-dasharray="2,2"/>`).join("");
   // Solid bookend bars at the lap's exact start and end, instead of
@@ -1826,22 +1951,32 @@ function telemetryStripHtml(rec, key) {
   // showing instead of always displaying the full lap regardless of the
   // sector dropdown.
   const sector = (rec && key) ? (cardSector[key] || "all") : "all";
+  const track = (key && stateForKey(key)) ? stateForKey(key).track : "Oct 12 testing";
   const throttleSeries = rec ? sectorSlice(rec.series.throttle, sector) : null;
   const brakeSeries = rec ? sectorSlice(rec.series.brake_f, sector) : null;
   const placeholderPoints = s => s.split(" ").map(p => p.split(",").map(Number));
-  const throttle = throttleSeries ? seriesSmoothPath(throttleSeries, 0, CHART_PAD, CHART_W, CHART_H) : catmullRomPath(placeholderPoints("0,46 20,36 40,41 60,22 80,44 100,48 120,27 140,32 160,25 180,37 200,29 220,42 240,18 260,35 280,39"));
-  const brake = brakeSeries ? seriesSmoothPath(brakeSeries, 0, CHART_PAD, CHART_W, CHART_H) : catmullRomPath(placeholderPoints("0,60 20,57 40,27 60,55 80,59 100,22 120,58 140,55 160,25 180,57 200,59 220,29 240,55 260,23 280,53"));
+  // Both lines are plotted against the same fixed 0-100% grid, so each has
+  // to be scaled as a percentile of its OWN real range for this track (the
+  // same range the bar/gauge views already use via rangeFor), not auto-fit
+  // to whatever this one slice's min/max happens to be -- auto-fit always
+  // touches both the 0% and 100% gridlines no matter the real values,
+  // which is exactly what made the brake line look like it was going
+  // negative/over 100 in a screenshot (Kevin, 2026-12-07).
+  const throttle = throttleSeries ? seriesSmoothPath(throttleSeries, 0, CHART_PAD, CHART_W, CHART_H, rangeFor("throttle", track)) : catmullRomPath(placeholderPoints("0,46 20,36 40,41 60,22 80,44 100,48 120,27 140,32 160,25 180,37 200,29 220,42 240,18 260,35 280,39"));
+  const brake = brakeSeries ? seriesSmoothPath(brakeSeries, 0, CHART_PAD, CHART_W, CHART_H, rangeFor("brake_f", track)) : catmullRomPath(placeholderPoints("0,60 20,57 40,27 60,55 80,59 100,22 120,58 140,55 160,25 180,57 200,59 220,29 240,55 260,23 280,53"));
   const startLabel = sector === "all" ? "Lap start" : `Sector ${sector} start`;
   const endLabel = sector === "all" ? "Lap end" : `Sector ${sector} end`;
-  const brakeUnit = key && stateForKey(key) && stateForKey(key).track === "MI Competition" ? "bar" : "psi";
+  const brakeUnit = track === "MI Competition" ? "bar" : "psi";
+  const gc = GRAPH_COLOR_OPTIONS[graphSymbology.color];
+  const legendFontSize = (9 * (graphSymbology.textSize / 100)).toFixed(1);
   return `<div style="margin-top:8px" ${rec ? `onpointerdown="startTelemetryDrag(event,'${key}')" style="cursor:crosshair;margin-top:8px"` : ""} title="${rec ? "Click or drag anywhere on the telemetry to scrub" : ""}">
       <svg width="100%" height="${CHART_VIEWBOX_H}" viewBox="-40 0 320 ${CHART_VIEWBOX_H}" preserveAspectRatio="none">
         ${telemetryGridHtml()}
         <line id="cursor-${key}" x1="0" y1="0" x2="0" y2="${CHART_VIEWBOX_H}" stroke="#999" stroke-width="1.5"/>
-        <path d="${throttle}" fill="none" style="stroke:var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-        <path d="${brake}" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        <path d="${throttle}" fill="none" style="stroke:${gc.primary}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        <path d="${brake}" fill="none" style="stroke:${gc.secondary}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       </svg>
-      <div style="display:flex;justify-content:space-between;font-size:9px;color:#888"><span>${startLabel}</span><span style="color:var(--gold)">&#9644; Throttle %${rec?"":" (placeholder)"}</span><span style="color:var(--accent)">&#9644; Front brake ${brakeUnit}</span><span>${endLabel}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:${legendFontSize}px;color:#888;font-family:var(--graph-font)"><span>${startLabel}</span><span style="color:${gc.primary}">&#9644; Throttle %${rec?"":" (placeholder)"}</span><span style="color:${gc.secondary}">&#9644; Front brake ${brakeUnit}</span><span>${endLabel}</span></div>
     </div>`;
 }
 
@@ -1952,7 +2087,7 @@ function barSvgInner(featureId, rec, key) {
     <line x1="13" y1="${zeroY.toFixed(1)}" x2="53" y2="${zeroY.toFixed(1)}" stroke="var(--text-2)" stroke-width="1"/>
     <rect id="bar-${key}" x="15" y="${barTop.toFixed(1)}" width="36" height="${barH.toFixed(1)}" style="fill:${barColor}"/>
     ${ticks}
-    <text id="barText-${key}" x="33" y="135" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="600">${rec ? val : "--"} ${unit}</text>`;
+    <text id="barText-${key}" x="33" y="135" text-anchor="middle" ${featureTextAttrs(11)} font-weight="600">${rec ? val : "--"} ${unit}</text>`;
 }
 
 // Kevin's note: the box should stay one fixed size and just slide up and
@@ -1985,7 +2120,7 @@ function shockSvgInner(featureId, rec, key) {
   return `<line x1="80" y1="14" x2="80" y2="118" stroke="#889" stroke-width="7"/>
     ${ticks}
     <rect id="shockbox-${key}" x="${80 - boxW / 2}" y="${(cy - boxH / 2).toFixed(1)}" width="${boxW}" height="${boxH}" rx="5" fill="var(--panel)" style="stroke:var(--gold)" stroke-width="5"/>
-    <text id="shockText-${key}" x="80" y="${(cy + 5).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="16" font-weight="700">${rec ? val.toFixed(2) : "--"} in</text>`;
+    <text id="shockText-${key}" x="80" y="${(cy + 5).toFixed(1)}" text-anchor="middle" ${featureTextAttrs(16)} font-weight="700">${rec ? val.toFixed(2) : "--"} in</text>`;
 }
 // Keep in sync with shockSvgInner's boxH above (half of it) -- used by
 // applyAnimationFrame to reposition the box during playback.
@@ -2207,7 +2342,7 @@ const VIEW_RENDERERS = {
       ${ticks}
       <line id="needle-${ctx.key}" x1="110" y1="110" x2="${nx}" y2="${ny}" style="stroke:var(--gold)" stroke-width="5" stroke-linecap="round"/>
       <circle cx="110" cy="110" r="5" fill="var(--text)"/>
-      <text id="needleText-${ctx.key}" x="110" y="132" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="600">${ctx.rec ? val : "--"} ${unit}</text>
+      <text id="needleText-${ctx.key}" x="110" y="132" text-anchor="middle" ${featureTextAttrs(13)} font-weight="600">${ctx.rec ? val : "--"} ${unit}</text>
     </svg>`;
   },
   "Bar + line": (ctx) => `<svg width="100%" viewBox="0 0 95 140" style="aspect-ratio:0.68/1;display:block">${barSvgInner(ctx.feature.id, ctx.rec, ctx.key)}</svg>`,
@@ -2222,7 +2357,7 @@ const VIEW_RENDERERS = {
         <line x1="80" y1="22" x2="80" y2="66" style="stroke:var(--accent)" stroke-width="8" stroke-linecap="round"/>
       </g>
       <circle cx="80" cy="66" r="8" style="fill:var(--gold)"/>
-      <text id="wheelText-${ctx.key}" x="80" y="132" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">${ctx.rec ? val : "--"} deg</text>
+      <text id="wheelText-${ctx.key}" x="80" y="132" text-anchor="middle" ${featureTextAttrs(12)} font-weight="600">${ctx.rec ? val : "--"} deg</text>
     </svg>`;
   },
   "Target plot": (ctx) => {
