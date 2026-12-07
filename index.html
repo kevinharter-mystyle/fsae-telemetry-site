@@ -9,6 +9,7 @@
   --accent:#1f4e8c; --accent-bg:#e7eefb; --accent-text:#13376a;
   --gold:#a9792c; --gold-bg:#faf1df;
   --chip-bg:#eef1ea;
+  --ui-font:"Segoe UI","Helvetica Neue",Arial,sans-serif;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -42,7 +43,7 @@ input,textarea,select,[contenteditable]{user-select:text}
    old Times New Roman look. No external font load -- this is just the
    OS's own condensed/mono system fonts, so it still works with no
    network access. */
-body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;padding-block:1rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body{background:var(--bg);color:var(--text);font-family:var(--ui-font);padding-block:1rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1,h2,h3{font-family:"Arial Narrow","Segoe UI",Arial,sans-serif;font-weight:700;letter-spacing:.02em;margin:0}
 .sect-label{font-family:"Arial Narrow","Segoe UI",Arial,sans-serif;font-weight:700;letter-spacing:.08em}
 .telem-num{font-family:"Consolas","SF Mono","Cascadia Mono",monospace;font-variant-numeric:tabular-nums;font-weight:600}
@@ -1039,6 +1040,37 @@ function applyTheme(name) {
 
 function toggleSettings() { settingsOpen = !settingsOpen; renderTools(); }
 
+// Symbology sub-panel (Kevin's 2026-12-06 ask, modeled on ArcGIS Pro's own
+// Symbology pane): Settings > Symbology > a tab per thing that gets drawn
+// (Map / Feature / Graph), each tab showing the display options that
+// actually apply to it. Map is the one with real per-ramp choice right
+// now (the lap map's continuous color-by-value scale); Feature and Graph
+// already follow the Color selection palette above, so their tabs say so
+// rather than faking a second control that does the same thing.
+let symbologyOpen = false;
+let symbologyTab = "map";
+function toggleSymbology() { symbologyOpen = !symbologyOpen; renderTools(); }
+function setSymbologyTab(tab) { symbologyTab = tab; renderTools(); }
+
+const UI_FONTS = {
+  default: { label: "System default", family: '"Segoe UI","Helvetica Neue",Arial,sans-serif' },
+  arial: { label: "Arial", family: "Arial, Helvetica, sans-serif" },
+  verdana: { label: "Verdana", family: "Verdana, Geneva, sans-serif" }
+};
+let uiFont = "default";
+function applyUiFont(name) {
+  uiFont = name;
+  document.documentElement.style.setProperty("--ui-font", UI_FONTS[name].family);
+  renderTools();
+}
+const UI_TEXT_SIZES = { small: "93%", normal: "100%", large: "113%" };
+let uiTextSize = "normal";
+function applyUiTextSize(name) {
+  uiTextSize = name;
+  document.documentElement.style.fontSize = UI_TEXT_SIZES[name];
+  renderTools();
+}
+
 function renderTools() {
   const bar = document.getElementById("toolsBar");
   // "Pitt" is left out of the dropdown while LOGIN_ENABLED is off -- the
@@ -1057,6 +1089,29 @@ function renderTools() {
     const redoDisabled = historyIndex >= history.length - 1;
     // Color selection lives under Settings now (it's a display
     // preference, same as light/dark), not out on the main tool row.
+    const symbologyTabBtn = (id, label) => `<button onclick="setSymbologyTab('${id}')" aria-pressed="${symbologyTab===id}" style="height:26px;padding:0 10px;${symbologyTab===id?"background:var(--accent-bg);color:var(--accent-text);border-color:var(--accent)":""}">${label}</button>`;
+    const rampPreview = (stops) => `<div style="width:90px;height:14px;border-radius:3px;background:linear-gradient(to right, ${stops.join(",")})"></div>`;
+    const mapSymbologyHtml = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <label class="tiny" style="white-space:nowrap">Color ramp</label>
+        <select style="width:190px" onchange="applyMapColorRamp(this.value)">${Object.entries(MAP_COLOR_RAMPS).map(([id,r]) => `<option value="${id}" ${id===mapColorRamp?"selected":""}>${r.label}</option>`).join("")}</select>
+        ${rampPreview(MAP_COLOR_RAMPS[mapColorRamp].stops)}
+        <span class="tiny" style="color:var(--text-3);flex-basis:100%">Colors the lap map by whichever feature is focused (speed, brake pressure, etc) -- the same 3 ColorBrewer ramps ArcGIS Pro's own ramp gallery ships. IR tire-temp panels keep their own fixed hot scale (black-to-white, per spec) regardless of this.</span>
+        <label class="tiny" style="white-space:nowrap;margin-top:6px">Font</label>
+        <select style="width:120px" onchange="applyUiFont(this.value)">${Object.entries(UI_FONTS).map(([id,f]) => `<option value="${id}" ${id===uiFont?"selected":""}>${f.label}</option>`).join("")}</select>
+        <label class="tiny" style="white-space:nowrap;margin-left:8px">Text size</label>
+        <select style="width:100px" onchange="applyUiTextSize(this.value)">
+          <option value="small" ${uiTextSize==="small"?"selected":""}>Small</option>
+          <option value="normal" ${uiTextSize==="normal"?"selected":""}>Normal</option>
+          <option value="large" ${uiTextSize==="large"?"selected":""}>Large</option>
+        </select>
+        <span class="tiny" style="color:var(--text-3);flex-basis:100%">Applies site-wide (body text and controls); headings keep their own condensed display face either way.</span>
+      </div>`;
+    const featureSymbologyHtml = `<span class="tiny" style="color:var(--text-3)">Feature panels (gauges, bars, G-G target, suspension) follow the Color selection palette above -- no separate ramp here yet.</span>`;
+    const graphSymbologyHtml = `<span class="tiny" style="color:var(--text-3)">Chart lines (throttle/brake telemetry, per-feature mini charts) also follow the Color selection palette above -- gold/accent, same as everywhere else.</span>`;
+    const symbologyPanel = symbologyOpen ? `<div style="flex-basis:100%;margin-top:8px;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--chip-bg)">
+        <div style="display:flex;gap:6px;margin-bottom:8px">${symbologyTabBtn("map","Map")}${symbologyTabBtn("feature","Feature")}${symbologyTabBtn("graph","Graph")}</div>
+        ${symbologyTab === "map" ? mapSymbologyHtml : symbologyTab === "feature" ? featureSymbologyHtml : graphSymbologyHtml}
+      </div>` : "";
     const settingsPanel = settingsOpen ? `<div style="display:flex;align-items:center;gap:8px;flex-basis:100%;margin-top:4px;padding-top:8px;border-top:1px solid var(--border);flex-wrap:wrap">
         <label class="tiny" style="white-space:nowrap">Theme</label>
         <select style="width:110px" onchange="applyTheme(this.value)">
@@ -1066,6 +1121,8 @@ function renderTools() {
         <span class="tiny" style="color:var(--text-3)">WVU colors show truest in Light</span>
         <label class="tiny" style="white-space:nowrap;margin-left:12px">Color selection</label>
         <select style="width:110px" onchange="applyPalette(this.value)">${paletteOptions}</select>
+        <button onclick="toggleSymbology()" aria-pressed="${symbologyOpen}" style="margin-left:12px">Symbology</button>
+        ${symbologyPanel}
       </div>` : "";
     const shareDropdown = shareOpen ? `<div style="display:flex;align-items:center;gap:6px;flex-basis:100%;margin-top:4px;padding-top:8px;border-top:1px solid var(--border)">
         <input id="shareLinkInput" readonly value="${window.location.href}" style="flex:1;height:30px;border-radius:6px;border:1px solid var(--border-strong);background:var(--panel);color:var(--text);padding:0 8px;font-size:12px">
@@ -1485,12 +1542,20 @@ function irPanelHtml(cornerLabel, hasData, bands, scale, key) {
 // feature is being viewed, per Kevin's 2026-12-04 call (green = low
 // value, red = high value, continuous across the whole scale).
 // Separate from the IR bands' black-to-white "hot" scale: that one
-// stays, since it's the documented tire-temperature convention; this is
-// the general one for everything else the map can be colored by. A
-// future version could let the driver/team pick a different continuous
-// ramp here (Kevin's ArcGIS comparison), but this is the one scale for
-// now.
-const MAP_COLOR_STOPS = ["#1a9641", "#a6d96a", "#ffffbf", "#fdae61", "#d7191c"];
+// stays fixed, since it's the documented tire-temperature convention.
+// This is the general one for everything else the map can be colored
+// by -- picked under Settings > Symbology > Map, same place ArcGIS Pro
+// puts graduated-color-ramp choice on its own Symbology pane. All 3 are
+// standard ColorBrewer diverging/sequential ramps (the same library
+// ArcGIS Pro's own ramp gallery ships), not invented one-offs.
+const MAP_COLOR_RAMPS = {
+  greenYellowRed: { label: "Red-Yellow-Green (default)", stops: ["#1a9641", "#a6d96a", "#ffffbf", "#fdae61", "#d7191c"] },
+  yellowOrangeRed: { label: "Yellow-Orange-Red", stops: ["#ffffb2", "#fecc5c", "#fd8d3c", "#f03b20", "#bd0026"] },
+  blueWhiteRed: { label: "Blue-White-Red", stops: ["#2166ac", "#67a9cf", "#f7f7f7", "#ef8a62", "#b2182b"] }
+};
+let mapColorRamp = "greenYellowRed";
+function currentMapColorStops() { return MAP_COLOR_RAMPS[mapColorRamp].stops; }
+function applyMapColorRamp(name) { mapColorRamp = name; render(); renderTools(); }
 
 // Pulls the one real time series a feature needs to color the map with.
 // IR features are 16 separate band series (one per sensor position
@@ -1575,7 +1640,7 @@ function lapMapHtml(rec, key, closedLoop, featureId, track) {
     }
     const colorAt = (t) => {
       const v = sampleInterp(series, t);
-      const color = isIR ? bandColorFor(v, lo, hi) : continuousScaleColor(v, lo, hi, MAP_COLOR_STOPS);
+      const color = isIR ? bandColorFor(v, lo, hi) : continuousScaleColor(v, lo, hi, currentMapColorStops());
       // bandColorFor can return the diagonal-stripe pattern for a
       // below-range reading, which isn't a valid SVG stroke color --
       // the solid color behind that pattern is a fine stand-in for a
