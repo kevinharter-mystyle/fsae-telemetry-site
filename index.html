@@ -1600,6 +1600,34 @@ function lapMapHtml(rec, key, closedLoop, featureId, track) {
   }
   const markersSvg = zoomed ? "" : sectorMarkersSvg(rec.gps_path);
   const zoomDot = rec.gps_path[sLo];
+  // Ideal-lap ghost overlay: opt-in per card, Oct 12 only (needsLapSplit),
+  // only once there's something to stitch together (idealLapFor returns
+  // null for a driver with under 2 complete laps). The ghost's segments
+  // come from gps_path_shared (normalized against this driver's whole set
+  // of laps, not just this one), so a segment borrowed from a different
+  // lap lines up in real space with this lap's own path instead of
+  // floating off at that other lap's own per-lap scale/offset --
+  // ghostToLapFrame then re-bases that shared frame onto THIS lap's own
+  // per-lap frame (exact, not approximate: both frames use one isotropic
+  // scale factor, so a single affine fit from this lap's own two gps_path/
+  // gps_path_shared arrays is all that's needed) so it overlays pixel-
+  // correct on the real line drawn above, without touching seekMap/drag/
+  // playback, which all still read this lap's own unmodified gps_path.
+  const state = stateForKey(key);
+  const idealOn = showIdealLap[key] && state && needsLapSplit(track);
+  const ideal = idealOn ? idealLapFor(state.driver) : null;
+  let ghostSvg = "", idealStatHtml = "";
+  if (ideal) {
+    const segments = idealGhostSegments(ideal, sector).map(seg => ghostToLapFrame(seg, rec));
+    ghostSvg = segments.map(seg => {
+      const d = `M${seg.map(p => p.join(",")).join(" L")}`;
+      return `<path d="${d}" fill="none" stroke="#c9a227" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3,2.5" opacity="0.9"/>`;
+    }).join("");
+    const deltaS = Math.round((rec.lap_time_s - ideal.idealTimeS) * 100) / 100;
+    idealStatHtml = `<p class="tiny" style="text-align:center;color:#c9a227;margin-top:2px">&#9644; Ideal lap (best sectors): ${ideal.idealTimeS}s${deltaS > 0.001 ? ` &middot; this lap +${deltaS.toFixed(2)}s` : deltaS < -0.001 ? "" : " &middot; this lap matches it"}</p>`;
+  } else if (showIdealLap[key] && state && needsLapSplit(track)) {
+    idealStatHtml = `<p class="tiny" style="text-align:center;color:#888;margin-top:2px">Ideal lap needs at least 2 of this driver's complete laps to compare</p>`;
+  }
   // Zoomed in on one sector: frame the viewBox tight to just that
   // stretch's own real coordinates (padded a bit) instead of the fixed
   // 0-100 full-lap box, so a quarter of the lap actually fills the map
@@ -1621,12 +1649,14 @@ function lapMapHtml(rec, key, closedLoop, featureId, track) {
   return `<div ${interactionAttrs}>
       <svg width="100%" viewBox="${viewBox}" style="aspect-ratio:1/1;display:block">
         ${segmentsSvg}
+        ${ghostSvg}
         ${markersSvg}
         <circle id="dot-${key}" cx="${zoomed ? zoomDot[0] : dot[0]}" cy="${zoomed ? zoomDot[1] : dot[1]}" r="${zoomed ? 1.6 : 3.2}" fill="#1b1d1a" stroke="#fff" stroke-width="${zoomed ? 0.6 : 1.2}"/>
       </svg>
     </div>
     <p class="tiny" style="text-align:center;color:#777;margin-top:-4px">lap map, real GPS${series && series.length ? ", colored by this lap's real data" : ""}${zoomed ? ` -- zoomed to Sector ${sector}` : ""}</p>
-    <p id="seekInfo-${key}" class="tiny" style="text-align:center;color:var(--accent);margin-top:2px">click track to scrub</p>`;
+    <p id="seekInfo-${key}" class="tiny" style="text-align:center;color:var(--accent);margin-top:2px">click track to scrub</p>
+    ${idealStatHtml}`;
 }
 
 // Real throttle/brake time series for the lap when there's a record,
@@ -2345,6 +2375,87 @@ function sectorSlice(arr, sector) {
   const i0 = Math.round(lo * (n - 1)), i1 = Math.round(hi * (n - 1));
   return arr.slice(i0, i1 + 1);
 }
+// Ideal lap (per-sector best-time stitching): every complete lap a driver
+// has logged, across every one of their Oct 12 runs, broken into the same
+// 4 quarters the sector system above already uses. For each quarter, the
+// real lap that covered it fastest wins that quarter -- "ideal lap" is
+// those 4 real segments (likely from 4 different laps) stitched together,
+// plus the sum of their real times. Only meaningful for Oct 12 -- Pitt is
+// one run per file (nothing to stitch within a run) and Michigan never
+// split into laps at all (see CLAUDE.md).
+function allCompleteLapsForDriver(driver) {
+  if (!siteData || !siteData.drivers[driver]) return [];
+  const runs = siteData.drivers[driver].runs;
+  const laps = [];
+  for (const runNum of Object.keys(runs)) {
+    const runLaps = runs[runNum].laps;
+    for (const lapNum of Object.keys(runLaps)) laps.push(runLaps[lapNum]);
+  }
+  return laps;
+}
+function sectorTimeFor(rec, sector) {
+  const t = rec.series && rec.series.t;
+  if (!t || !t.length) return Infinity;
+  const [lo, hi] = sectorBounds(sector);
+  const n = t.length;
+  return t[Math.round(hi * (n - 1))] - t[Math.round(lo * (n - 1))];
+}
+const IDEAL_LAP_SECTORS = ["1", "2", "3", "4"];
+function idealLapFor(driver) {
+  const laps = allCompleteLapsForDriver(driver);
+  if (laps.length < 2) return null; // nothing to compare against
+  const best = {};
+  let idealTimeS = 0;
+  for (const sector of IDEAL_LAP_SECTORS) {
+    let bestRec = null, bestTime = Infinity;
+    for (const rec of laps) {
+      const time = sectorTimeFor(rec, sector);
+      if (time < bestTime) { bestTime = time; bestRec = rec; }
+    }
+    if (!bestRec) return null;
+    best[sector] = bestRec;
+    idealTimeS += bestTime;
+  }
+  return { best, idealTimeS: Math.round(idealTimeS * 100) / 100 };
+}
+// The segment(s) of the ghost line to actually draw -- every sector's own
+// best lap's gps_path_shared slice when showing the whole lap, or just the
+// one sector's slice when the card is already zoomed to a single sector.
+function idealGhostSegments(ideal, sector) {
+  if (!ideal) return [];
+  const sectors = sector === "all" ? IDEAL_LAP_SECTORS : [sector];
+  return sectors.map(s => {
+    const rec = ideal.best[s];
+    const path = rec.gps_path_shared;
+    if (!path) return null;
+    const [lo, hi] = sectorBounds(s);
+    const n = path.length;
+    return path.slice(Math.round(lo * (n - 1)), Math.round(hi * (n - 1)) + 1);
+  }).filter(Boolean);
+}
+// Re-bases a gps_path_shared segment (borrowed from a possibly different
+// lap, normalized against the whole driver's lat/lon range) onto thisLap's
+// own per-lap gps_path frame. Both frames are the same linear transform of
+// the same real lat/lon with one isotropic scale factor apiece, so a
+// single affine fit from thisLap's own two path arrays is exact, not an
+// approximation -- no need to touch raw lat/lon (not sent to the client).
+function ghostToLapFrame(sharedPts, thisLapRec) {
+  const gp = thisLapRec.gps_path, gs = thisLapRec.gps_path_shared;
+  if (!gs || gs.length !== gp.length || gp.length < 2) return sharedPts;
+  const i0 = 0, i1 = Math.floor((gp.length - 1) / 2);
+  const dxLap = gp[i1][0] - gp[i0][0], dxShared = gs[i1][0] - gs[i0][0];
+  const dyLap = gp[i1][1] - gp[i0][1], dyShared = gs[i1][1] - gs[i0][1];
+  const A = Math.abs(dxShared) >= Math.abs(dyShared) ? dxLap / (dxShared || 1e-9) : dyLap / (dyShared || 1e-9);
+  const Bx = gp[i0][0] - A * gs[i0][0];
+  const By = gp[i0][1] - A * gs[i0][1];
+  return sharedPts.map(([x, y]) => [A * x + Bx, A * y + By]);
+}
+let showIdealLap = {};
+function toggleIdealLap(key) {
+  showIdealLap[key] = !showIdealLap[key];
+  render();
+  renderRight();
+}
 function setCardSector(key, value) {
   cardSector[key] = value;
   focusedKey = key; // render() below rebuilds every card fresh, so this just has to be set before it runs, not painted directly like setFocusedKey does elsewhere
@@ -2485,6 +2596,7 @@ function featureCardHtml(state, key) {
         <button id="expandbtn-${key}" onclick="toggleExpandGraph('${key}')" class="ctrl-label" style="border:1px solid var(--border);background:none;color:var(--text);cursor:pointer;border-radius:4px;padding:1px 8px">${graphExpanded[key] ? "Collapse graph" : "Expand graph"}</button>` : ""}
         ${rec ? sectorSelectHtml(key) : ""}
         ${irToggle}
+        ${rec && needsLapSplit(state.track) ? `<label class="ctrl-label" title="Overlay a dashed ghost line stitched from this driver's fastest real sector times across all their complete laps"><input type="checkbox" ${showIdealLap[key]?"checked":""} onchange="toggleIdealLap('${key}')">Show ideal lap</label>` : ""}
       </div>
       <div style="display:flex;gap:8px;align-items:flex-start">
         <div id="primarywrap-${key}" style="flex:1;min-width:0;display:${hiddenPrimary[key]?"none":""}">
