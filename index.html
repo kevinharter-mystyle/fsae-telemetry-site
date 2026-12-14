@@ -2290,6 +2290,117 @@ function driverCompareCardHtml(items) {
     </div>`;
 }
 
+// Driver-vs-driver delta-time trace: how far ahead/behind one real lap is
+// relative to another, at every point along the track -- the actual "who
+// is faster where" answer, not just two raw traces you have to eyeball.
+// Any two real laps on the SAME track qualify (different driver,
+// different run, even two laps from the same driver's same run -- Kevin's
+// 2026-12-14 point: with all these measurements, two runs are never
+// exactly identical, so there's always a real difference to show). Two
+// different tracks never qualify -- physically different courses, so a
+// time gap between them means nothing.
+// Aligned by real DISTANCE traveled, not elapsed time, since two laps
+// rarely take the same time to reach the same corner -- comparing by raw
+// time-fraction would compare different physical locations on the track.
+// Needs each lap's own (dist, t) sample pairs, which is why
+// export_site_data.py / export_pitt_site_data.py /
+// export_competition_site_data.py each now write a resampled "dist"
+// series alongside "t".
+const DELTA_POINTS = 50;
+
+// How much real lap-time had elapsed by the time this lap reached
+// distance d, interpolated from the lap's own (dist, t) sample pairs.
+// dist only ever increases through a lap, so a forward scan for the
+// bracketing pair is enough -- no need for a real binary search over
+// just 60 samples.
+function timeAtDistance(rec, d) {
+  const dist = rec.series.dist, t = rec.series.t;
+  const last = dist.length - 1;
+  if (d <= dist[0]) return t[0];
+  if (d >= dist[last]) return t[last];
+  for (let i = 0; i < last; i++) {
+    if (d >= dist[i] && d <= dist[i + 1]) {
+      const span = dist[i + 1] - dist[i];
+      const frac = span > 1e-9 ? (d - dist[i]) / span : 0;
+      return t[i] + (t[i + 1] - t[i]) * frac;
+    }
+  }
+  return t[last];
+}
+
+// delta(d) = timeAtDistance(recB, d) - timeAtDistance(recA, d) across a
+// shared distance grid, clipped to whichever of the two laps covers less
+// ground -- comparing past that point would mean extrapolating a lap
+// that's already finished, which isn't a real number.
+function deltaTrace(recA, recB) {
+  const maxD = Math.min(recA.series.dist[recA.series.dist.length - 1], recB.series.dist[recB.series.dist.length - 1]);
+  const points = [];
+  for (let i = 0; i <= DELTA_POINTS; i++) {
+    const d = (i / DELTA_POINTS) * maxD;
+    points.push({ frac: maxD > 0 ? d / maxD : 0, delta: timeAtDistance(recB, d) - timeAtDistance(recA, d) });
+  }
+  return points;
+}
+
+function deltaTraceCardHtml(itemA, itemB) {
+  if (itemA.state.track !== itemB.state.track) return ""; // different physical courses -- not comparable
+  const recA = lapRecordFor(itemA.state), recB = lapRecordFor(itemB.state);
+  if (!recA || !recB || !recA.series.dist || !recB.series.dist) return "";
+  const points = deltaTrace(recA, recB);
+  const maxAbs = Math.max(0.05, ...points.map(p => Math.abs(p.delta)));
+  const range = [-maxAbs * 1.15, maxAbs * 1.15]; // headroom so the line never touches the top/bottom edge
+  const AHEAD_COLOR = "#2f6b4f", BEHIND_COLOR = "#c1572c"; // same green/orange pairing used elsewhere for good/bad
+  const toXY = p => [p.frac * CHART_W, CHART_PAD + CHART_H - ((p.delta - range[0]) / (range[1] - range[0])) * CHART_H];
+  // Split into same-sign runs, inserting an interpolated zero-crossing
+  // point at each sign change, so "ahead" and "behind" stretches each get
+  // their own color instead of one line that silently changes meaning
+  // partway through with no visual cue.
+  const segments = [];
+  let current = [];
+  let lastSign = null;
+  points.forEach((p, i) => {
+    const sign = p.delta >= 0 ? 1 : -1;
+    if (lastSign !== null && sign !== lastSign) {
+      const prev = points[i - 1];
+      const span = p.delta - prev.delta;
+      const frac = Math.abs(span) > 1e-9 ? (0 - prev.delta) / span : 0;
+      const zeroPoint = { frac: prev.frac + (p.frac - prev.frac) * frac, delta: 0 };
+      current.push(zeroPoint);
+      segments.push({ sign: lastSign, points: current });
+      current = [zeroPoint];
+    }
+    current.push(p);
+    lastSign = sign;
+  });
+  if (current.length) segments.push({ sign: lastSign, points: current });
+  const paths = segments.map(seg => {
+    const color = seg.sign < 0 ? AHEAD_COLOR : BEHIND_COLOR;
+    const d = catmullRomPath(seg.points.map(toXY));
+    return `<path d="${d}" fill="none" style="stroke:${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  }).join("");
+  const zeroY = (CHART_PAD + CHART_H - ((0 - range[0]) / (range[1] - range[0])) * CHART_H).toFixed(1);
+  const finalDelta = points[points.length - 1].delta;
+  // Always tags run/lap, not just when two names collide -- "Cam Krause
+  // vs Cam Krause" (same driver, two different runs) reads as a typo
+  // without it, and it's useful context either way.
+  const label = s => `${s.driver}${needsLapSplit(s.track) ? ` lap ${s.lap}` : ""} (run ${s.run})`;
+  const nameA = label(itemA.state), nameB = label(itemB.state);
+  const finalLabel = Math.abs(finalDelta) < 0.005
+    ? `${nameA} and ${nameB} are dead even at the end of the shorter lap`
+    : finalDelta > 0
+      ? `${nameB} is ${finalDelta.toFixed(2)}s behind ${nameA} by the end of the shorter lap`
+      : `${nameB} is ${Math.abs(finalDelta).toFixed(2)}s ahead of ${nameA} by the end of the shorter lap`;
+  return `<div class="card" style="padding:8px;margin-bottom:8px">
+      <p class="tiny" style="margin:0 0 4px">Delta trace &middot; ${nameB} vs ${nameA} (0 = even with ${nameA})</p>
+      <svg width="100%" height="${CHART_VIEWBOX_H}" viewBox="0 0 ${CHART_W} ${CHART_VIEWBOX_H}" preserveAspectRatio="none">
+        <line x1="0" y1="${zeroY}" x2="${CHART_W}" y2="${zeroY}" stroke="#8a919c" stroke-width="1.5"/>
+        ${paths}
+      </svg>
+      <p class="tiny" style="text-align:center;color:var(--text-2);margin:4px 0 0">${finalLabel}</p>
+      <p class="tiny" style="text-align:center;color:var(--text-3);margin:2px 0 0">Aligned by real distance traveled, not elapsed time &middot; green = ${nameB} ahead, orange = ${nameB} behind &middot; clipped to the shorter lap's real distance</p>
+    </div>`;
+}
+
 // What each primary visual's hide toggle is called, so "hide feature"
 // never shows up for a view that has a real name. Anything not listed
 // here (a future view type) falls back to the generic "feature" label.
@@ -2862,6 +2973,21 @@ function render() {
     const allItems = comparisons.map((c, i) => ({ state: c, cardKey: "c" + i }));
     if (complete) allItems.push({ state: sel, cardKey: "new" });
 
+    // Exactly 2 distinct real laps on screen (whatever feature each is
+    // showing, whatever driver/run/lap/track) gets one delta-time trace,
+    // same-track only (deltaTraceCardHtml itself bails if the tracks
+    // differ). 3+ distinct laps skip it -- a 3-way delta against one
+    // baseline gets confusing fast, so that stays raw-overlay-only via
+    // the per-feature driver comparison below instead.
+    const distinctLapItems = [];
+    const seenLapKeysForDelta = new Set();
+    allItems.forEach(item => {
+      if (!lapRecordFor(item.state)) return;
+      const lk = lapKeyOf(item.state);
+      if (!seenLapKeysForDelta.has(lk)) { seenLapKeysForDelta.add(lk); distinctLapItems.push(item); }
+    });
+    const deltaCardHtml = distinctLapItems.length === 2 ? deltaTraceCardHtml(distinctLapItems[0], distinctLapItems[1]) : "";
+
     const suspByLap = {};
     const brakeByLap = {};
     // Driver-vs-driver overlay: the opposite grouping from susp/brake
@@ -2945,6 +3071,7 @@ function render() {
     });
     main.innerHTML = `
       <h3 style="margin-bottom:10px">Main View</h3>
+      ${deltaCardHtml}
       ${cards.join("")}
     `;
   }
